@@ -85,6 +85,10 @@ type ServerSection struct {
 	WriteTimeout    time.Duration `koanf:"write_timeout"`
 	ShutdownTimeout time.Duration `koanf:"shutdown_timeout"`
 	TLS             TLSSection    `koanf:"tls"`
+	// TrustedProxies: CIDR/IP của LB/ingress được tin để đọc X-Forwarded-For.
+	// Rỗng (mặc định) = không tin proxy nào, IP client là địa chỉ TCP.
+	// Env: APP_SERVER__TRUSTED_PROXIES="10.0.0.0/8,172.16.0.0/12".
+	TrustedProxies []string `koanf:"trusted_proxies"`
 }
 
 // TLSSection: cấu hình TLS/mTLS cho server (HTTP và gRPC dùng chung kiểu này).
@@ -163,7 +167,14 @@ type AuthSection struct {
 	PublicKeyPEM string `koanf:"public_key_pem"` // RSA public key (PEM)
 	Issuer       string `koanf:"issuer"`
 	Audience     string `koanf:"audience"`
-	ScopeClaim   string `koanf:"scope_claim"` // mặc định "scope"
+	// Audiences: thêm audience được chấp nhận (khớp một trong số, gộp với Audience).
+	// Env dạng CSV: APP_AUTH__AUDIENCES="orders,billing".
+	Audiences  []string `koanf:"audiences"`
+	ScopeClaim string   `koanf:"scope_claim"` // mặc định "scope"
+	// Leeway: độ lệch đồng hồ cho phép khi kiểm exp/nbf/iat (vd 30s).
+	Leeway time.Duration `koanf:"leeway"`
+	// AllowMissingExp: true = chấp nhận token không có "exp" (KHÔNG khuyến nghị).
+	AllowMissingExp bool `koanf:"allow_missing_exp"`
 }
 
 // CacheSection: cấu hình Redis (dùng từ module cache).

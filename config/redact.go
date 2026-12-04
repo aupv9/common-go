@@ -28,6 +28,9 @@ func (s AuthSection) LogValue() slog.Value {
 		slog.String("algorithm", s.Algorithm),
 		slog.String("issuer", s.Issuer),
 		slog.String("audience", s.Audience),
+		slog.Any("audiences", s.Audiences),
+		slog.Duration("leeway", s.Leeway),
+		slog.Bool("allow_missing_exp", s.AllowMissingExp),
 		slog.String("secret", maskIf(s.Secret)),
 		slog.Bool("public_key_set", s.PublicKeyPEM != ""),
 	)
