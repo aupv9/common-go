@@ -343,7 +343,7 @@ func New(opts ...Option) (*Server, error) {
 | Hạng mục | Trạng thái / Ghi chú |
 |---|---|
 | Eventbus retry phi-chặn (retry-topic) | ✅ Làm: `AsyncRetry` + `RetrySuffix` (đẩy `<topic>.retry`, escalate DLQ theo `x-retry-count`) |
-| Outbox / idempotency | ✅ Làm: package `transport/eventbus/outbox` (`Save` trong tx + `Relay` FOR UPDATE SKIP LOCKED) |
+| Outbox / idempotency | ✅ Làm: `transport/eventbus/outbox` (lõi không phụ thuộc DB: interface `Store` + `Relay`) + `outbox/postgres` (`Save` trong tx, FOR UPDATE SKIP LOCKED); `outboxtest.RunStoreContract` cho Store của DB khác |
 | Integration tests trong CI | ✅ Khung gated `integration` + `.github/workflows/ci.yml` (job pg/redis); GitHub Actions |
 | Service discovery (Consul/etcd/Nacos) | Hoãn — thường để k8s + DNS lo; thêm khi chạy ngoài k8s |
 | Config hot-reload + secrets (Vault) | Hoãn — cần chốt secret manager; hiện đã có secret `file:` ref |

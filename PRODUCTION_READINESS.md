@@ -23,7 +23,7 @@
 |---|---|---|
 | Tầng chặn request (transport) | httpserver 74% · middleware 88% · grpcserver 71% | ✅ ≥70% |
 | Logic thuần | errors 70% · httpclient 78% · tlsconfig 79% · health 88% · logger 69% | ✅ tốt |
-| Infra-coupled | database 26% · cache 17% · observability 24% · kafka 59% · outbox 12% | 🟡 phần wiring cần DB/Redis/Kafka → phủ bằng test gated `integration` |
+| Infra-coupled | database 26% · cache 17% · observability 24% · kafka 59% · outbox 95% (lõi; store Postgres phủ bằng integration + contract) | 🟡 phần wiring cần DB/Redis/Kafka → phủ bằng test gated `integration` |
 
 ---
 
@@ -108,5 +108,5 @@
 - [ ] Đặt `APP_OTEL__ENABLED=true` + endpoint collector ở prod
 - [ ] Cấu hình secret qua `file:` ref / secret manager (không hardcode)
 - [ ] Bật rate limit / body limit / security headers / CORS theo nhu cầu endpoint
-- [ ] Nếu dùng outbox: thêm `outbox.Schema` vào migration; consumer phải **idempotent**
+- [ ] Nếu dùng outbox: thêm `postgres.Schema` (`transport/eventbus/outbox/postgres`) vào migration; consumer phải **idempotent**
 - [ ] Set readiness/liveness probe k8s trỏ `/readyz` `/healthz`

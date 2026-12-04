@@ -25,6 +25,7 @@ import (
 	"github.com/aupv9/common-go/observability"
 	"github.com/aupv9/common-go/transport/eventbus/driver/kafka"
 	"github.com/aupv9/common-go/transport/eventbus/outbox"
+	outboxpg "github.com/aupv9/common-go/transport/eventbus/outbox/postgres"
 	"github.com/aupv9/common-go/transport/grpcserver"
 	"github.com/aupv9/common-go/transport/httpserver"
 	"go.uber.org/fx"
@@ -94,8 +95,14 @@ func WithCache(opts ...func(*cache.Config)) fx.Option {
 	return cache.Module(opts...)
 }
 
-// WithOutbox chạy transactional-outbox relay (cần WithPostgres + WithEventBus và
-// bảng outbox từ migration). Publish message đã ghi trong transaction nghiệp vụ.
+// WithOutbox chạy transactional-outbox relay trên PostgreSQL (cần WithPostgres +
+// WithEventBus và bảng outbox từ migration — xem postgres.Schema). Publish message
+// đã ghi bằng postgres.Save trong transaction nghiệp vụ.
+//
+// Với DB khác: dùng outbox.Module cùng một module cấp outbox.Store của DB đó.
 func WithOutbox(opts ...outbox.Option) fx.Option {
-	return outbox.Module(opts...)
+	return fx.Options(
+		outboxpg.Module,
+		outbox.Module(opts...),
+	)
 }
