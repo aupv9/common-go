@@ -5,9 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	apperrors "github.com/aupv9/common-go/errors"
 	"github.com/aupv9/common-go/transport/httpserver"
-	"github.com/gin-gonic/gin"
 )
 
 type createOrder struct {

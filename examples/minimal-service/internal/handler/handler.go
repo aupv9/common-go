@@ -4,8 +4,9 @@ package handler
 import (
 	"log/slog"
 
-	"github.com/aupv9/common-go/response"
 	"github.com/gin-gonic/gin"
+
+	"github.com/aupv9/common-go/response"
 )
 
 // Handler nhóm các endpoint nghiệp vụ.

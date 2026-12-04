@@ -1,9 +1,10 @@
 package auth
 
 import (
+	"github.com/gin-gonic/gin"
+
 	apperrors "github.com/aupv9/common-go/errors"
 	"github.com/aupv9/common-go/response"
-	"github.com/gin-gonic/gin"
 )
 
 // Middleware xác thực request HTTP: rút Bearer token, Verify, gắn Principal vào

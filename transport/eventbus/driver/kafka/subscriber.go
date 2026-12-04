@@ -9,11 +9,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/aupv9/common-go/logger"
-	"github.com/aupv9/common-go/transport/eventbus"
 	kafkago "github.com/segmentio/kafka-go"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/aupv9/common-go/logger"
+	"github.com/aupv9/common-go/transport/eventbus"
 )
 
 // Subscriber implement eventbus.Subscriber trên kafka.Reader (consumer group),

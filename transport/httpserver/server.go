@@ -24,10 +24,11 @@ import (
 	"net"
 	"net/http"
 
-	"github.com/aupv9/common-go/transport/httpserver/middleware"
 	"github.com/gin-contrib/gzip"
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+
+	"github.com/aupv9/common-go/transport/httpserver/middleware"
 )
 
 // Server bọc gin engine và http.Server, quản lý vòng đời.

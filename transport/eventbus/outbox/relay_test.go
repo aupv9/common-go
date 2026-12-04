@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"go.uber.org/fx"
+
 	"github.com/aupv9/common-go/transport/eventbus"
 	"github.com/aupv9/common-go/transport/eventbus/outbox"
 	"github.com/aupv9/common-go/transport/eventbus/outbox/outboxtest"
-	"go.uber.org/fx"
 )
 
 // fakePublisher ghi lại message đã publish; failOnce[topic] = lỗi trả về ở lần

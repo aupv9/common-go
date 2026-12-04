@@ -13,15 +13,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aupv9/common-go/auth"
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/aupv9/common-go/auth"
 )
 
 // jwksServer phục vụ JWKS từ public key của key, đếm số lần được gọi.
 func jwksServer(t *testing.T, key *rsa.PrivateKey, kid string, hits *int32) *httptest.Server {
 	t.Helper()
 	eBytes := make([]byte, 8)
-	binary.BigEndian.PutUint64(eBytes, uint64(key.PublicKey.E))
+	binary.BigEndian.PutUint64(eBytes, uint64(key.E))
 	// cắt zero đầu
 	i := 0
 	for i < len(eBytes)-1 && eBytes[i] == 0 {
@@ -31,7 +32,7 @@ func jwksServer(t *testing.T, key *rsa.PrivateKey, kid string, hits *int32) *htt
 		"keys": []map[string]string{{
 			"kty": "RSA",
 			"kid": kid,
-			"n":   base64.RawURLEncoding.EncodeToString(key.PublicKey.N.Bytes()),
+			"n":   base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
 			"e":   base64.RawURLEncoding.EncodeToString(eBytes[i:]),
 		}},
 	}

@@ -8,13 +8,14 @@ import (
 	"testing"
 	"time"
 
-	apperrors "github.com/aupv9/common-go/errors"
-	"github.com/aupv9/common-go/transport/grpcserver"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/status"
+
+	apperrors "github.com/aupv9/common-go/errors"
+	"github.com/aupv9/common-go/transport/grpcserver"
 )
 
 func discardLogger() *slog.Logger {

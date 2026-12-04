@@ -8,9 +8,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/aupv9/common-go/transport/httpserver"
 	"github.com/aupv9/common-go/transport/httpserver/middleware"
-	"github.com/gin-gonic/gin"
 )
 
 func newTestServer(t *testing.T, opts ...httpserver.Option) *httpserver.Server {

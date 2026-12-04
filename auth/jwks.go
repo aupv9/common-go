@@ -17,8 +17,9 @@ import (
 	"sync"
 	"time"
 
-	apperrors "github.com/aupv9/common-go/errors"
 	"github.com/golang-jwt/jwt/v5"
+
+	apperrors "github.com/aupv9/common-go/errors"
 )
 
 // Giá trị mặc định và giới hạn của JWKSVerifier.

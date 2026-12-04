@@ -4,8 +4,9 @@ import (
 	stderrors "errors"
 	"testing"
 
-	apperrors "github.com/aupv9/common-go/errors"
 	"google.golang.org/grpc/codes"
+
+	apperrors "github.com/aupv9/common-go/errors"
 )
 
 func TestToStatusByKind(t *testing.T) {

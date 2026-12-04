@@ -22,9 +22,12 @@ jobs:
       - name: gofmt
         run: gofmt -l . | tee /dev/stderr | (! read)   # fail nếu có file chưa gofmt
       - run: go vet ./...
-      - uses: golangci/golangci-lint-action@v6
+      # golangci-lint v2 (config .golangci.yml định dạng v2). v1.x được build bằng
+      # Go < 1.25 nên từ chối module `go 1.25`. Lint cả file gated `integration`.
+      - uses: golangci/golangci-lint-action@v8
         with:
-          version: v1.61.0
+          version: v2.13.2
+          args: --build-tags=integration
 
   test:
     runs-on: ubuntu-latest

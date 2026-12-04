@@ -15,9 +15,10 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/aupv9/common-go/transport/eventbus/outbox"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/aupv9/common-go/transport/eventbus/outbox"
 )
 
 // Schema là DDL tạo bảng outbox (idempotent). Đưa vào migration của service.

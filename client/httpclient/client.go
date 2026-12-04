@@ -47,7 +47,7 @@ func New(opts ...Option) *http.Client {
 		}
 	}
 
-	var rt http.RoundTripper = base
+	rt := base
 	// Bọc retryTransport khi có retry HOẶC per-attempt timeout (timeout vẫn áp
 	// dụng cho lần thử duy nhất khi maxRetries=0).
 	if (o.maxRetries > 0 && o.retryPolicy != nil) || o.perAttemptTime > 0 {

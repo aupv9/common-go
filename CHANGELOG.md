@@ -5,6 +5,10 @@ Tất cả thay đổi đáng chú ý của `common-go` được ghi tại đây
 
 ## [Unreleased]
 
+### Changed (CI — golangci-lint v2)
+- **CI lint chạy lại được:** golangci-lint v1.61 (build bằng go1.23) từ chối module `go 1.25.0` nên job `lint` fail trên `main` từ `e0b26ca` và không có lần lint nào chạy được. Chuyển `.golangci.yml` sang định dạng v2 (bằng `golangci-lint migrate`, giữ nguyên bộ linter và các loại trừ mặc định), CI dùng `golangci-lint-action@v8` + `v2.13.2` và lint cả file gated `integration`.
+- Sửa 56 lỗi tồn đọng lộ ra: nhóm import nội bộ `github.com/aupv9/common-go` tách riêng theo `goimports.local-prefixes` (50 file, chỉ đổi thứ tự import); staticcheck QF1002/QF1008/ST1023; đánh dấu một cảnh báo bodyclose báo nhầm ở `httpclient` circuit breaker. Không đổi hành vi.
+
 ### Changed (outbox — tách khỏi PostgreSQL)
 - **BREAKING — outbox không còn phụ thuộc DB:** package `transport/eventbus/outbox` chỉ còn `Record`, `Message`, interface `Store`, `Relay` và `Module`; không import pgx. Phần PostgreSQL chuyển sang `transport/eventbus/outbox/postgres`: `Schema`, `Execer`, `Save`, `Store` (`NewStore`, `FOR UPDATE SKIP LOCKED`) và fx `Module`. Đổi DB sau này = viết `outbox.Store` mới, không sửa Relay.
   - *Migration:* `outbox.Save(ctx, tx, rec)` → `postgres.Save(ctx, tx, rec)`; `outbox.Schema` → `postgres.Schema` (DDL không đổi, không cần migration DB); `outbox.NewRelay(pool, pub, log)` → `outbox.NewRelay(postgres.NewStore(pool), pub, log)`. Dùng `outbox.Module` trực tiếp thì thêm `postgres.Module` (cấp `outbox.Store`). `foundation.WithOutbox(...)` giữ nguyên API.

@@ -20,13 +20,16 @@ go vet ./...
 gofmt -l .                                      # must print nothing (CI fails otherwise)
 go test ./...                                    # all tests
 go test ./auth/ -run TestVerifyValidToken -v     # single test
-golangci-lint run ./...                          # full lint (config in .golangci.yml)
+golangci-lint run ./...                          # full lint — golangci-lint v2 (config in .golangci.yml, v2 format)
+golangci-lint fmt ./...                          # apply gofmt + goimports (local-prefix group github.com/aupv9/common-go)
 go mod tidy                                       # after adding/removing imports
 
 cd examples/minimal-service && APP_SERVER__PORT=8080 APP_APP__NAME=demo go run .
 # curl localhost:8080/healthz | /readyz | /info | /api/v1/ping
 # (/admin/loglevel is NOT mounted unless httpserver.WithAdminGuard or WithInsecureAdmin is passed)
 ```
+
+Lint gotcha: golangci-lint v2.13 cannot read export data from a Go 1.27 toolchain ("export data version 5 is greater than maximum supported version 4"). CI uses Go 1.25 + golangci-lint v2.13.2. To mirror CI locally: `GOTOOLCHAIN=go1.26.0 GOBIN=/tmp/gl go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.2` (it needs Go ≥ 1.26 to build), then `GOTOOLCHAIN=go1.25.0 /tmp/gl/golangci-lint run --build-tags=integration ./...`.
 
 Default tests are broker/DB-free — pure logic + in-process HTTP/gRPC via `httptest`/bufconn; run with `-race` (the codebase is race-clean). Tests needing real infra live behind `//go:build integration` and self-skip unless env is set:
 

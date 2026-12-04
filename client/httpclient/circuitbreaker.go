@@ -51,7 +51,9 @@ func newCBTransport(base http.RoundTripper, cfg CircuitBreakerConfig) *cbTranspo
 	}
 	return &cbTransport{
 		base: base,
-		cb:   gobreaker.NewCircuitBreaker[*http.Response](settings),
+		// bodyclose báo nhầm ở type argument *http.Response: breaker chỉ chuyển
+		// response cho caller của RoundTrip, caller đóng body.
+		cb: gobreaker.NewCircuitBreaker[*http.Response](settings), //nolint:bodyclose
 	}
 }
 

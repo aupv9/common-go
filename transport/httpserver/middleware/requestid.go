@@ -11,8 +11,9 @@ import (
 	"encoding/hex"
 	"log/slog"
 
-	"github.com/aupv9/common-go/logger"
 	"github.com/gin-gonic/gin"
+
+	"github.com/aupv9/common-go/logger"
 )
 
 // HeaderRequestID là tên header mang request id (vào và ra).

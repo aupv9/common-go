@@ -6,9 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aupv9/common-go/observability"
 	promclient "github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel"
+
+	"github.com/aupv9/common-go/observability"
 )
 
 // TestPrometheusExporterServesMetrics kiểm tra chế độ MetricsExporter="prometheus":

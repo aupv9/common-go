@@ -5,10 +5,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/aupv9/common-go/config"
-	"github.com/aupv9/common-go/health"
 	"github.com/redis/go-redis/v9"
 	"go.uber.org/fx"
+
+	"github.com/aupv9/common-go/config"
+	"github.com/aupv9/common-go/health"
 )
 
 // Module cung cấp redis.UniversalClient dựng từ *config.AppConfig: tạo + ping
