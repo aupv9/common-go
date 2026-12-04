@@ -37,6 +37,46 @@ func TestEnvOverride(t *testing.T) {
 	}
 }
 
+func TestSplitList(t *testing.T) {
+	tests := []struct {
+		name string
+		in   []string
+		want []string
+	}{
+		{name: "nil", in: nil, want: nil},
+		{name: "yaml list", in: []string{"10.0.0.0/8", "127.0.0.1"}, want: []string{"10.0.0.0/8", "127.0.0.1"}},
+		{name: "env csv", in: []string{"10.0.0.0/8, 127.0.0.1"}, want: []string{"10.0.0.0/8", "127.0.0.1"}},
+		{name: "empty parts dropped", in: []string{" , a,,b ", ""}, want: []string{"a", "b"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := config.SplitList(tt.in)
+			if len(got) != len(tt.want) {
+				t.Fatalf("SplitList(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Fatalf("SplitList(%q) = %q, want %q", tt.in, got, tt.want)
+				}
+			}
+		})
+	}
+}
+
+// TestEnvListIsCSV: env của field []string đi vào config dưới dạng một chuỗi;
+// SplitList tách lại thành list.
+func TestEnvListIsCSV(t *testing.T) {
+	t.Setenv("APP_SERVER__TRUSTED_PROXIES", "10.0.0.0/8,172.16.0.0/12")
+	cfg, err := config.Load[config.AppConfig]()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	got := config.SplitList(cfg.Server.TrustedProxies)
+	if len(got) != 2 || got[0] != "10.0.0.0/8" || got[1] != "172.16.0.0/12" {
+		t.Errorf("trusted proxies = %q", got)
+	}
+}
+
 func TestValidationFails(t *testing.T) {
 	t.Setenv("APP_LOG__LEVEL", "verbose") // không thuộc oneof
 	if _, err := config.Load[config.AppConfig](); err == nil {

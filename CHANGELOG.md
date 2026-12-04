@@ -5,6 +5,22 @@ Tất cả thay đổi đáng chú ý của `common-go` được ghi tại đây
 
 ## [Unreleased]
 
+### Security (hardening — đợt 7)
+- **BREAKING — `/admin/*` deny-by-default** (`transport/httpserver`): nhóm `/admin` (vd `/admin/loglevel`) chỉ được mount khi có `WithAdminGuard(...)` hoặc opt-in tường minh `WithInsecureAdmin()`; mặc định trả 404. Trước đây không có guard thì ai gọi tới cổng HTTP cũng `PUT` đổi được log level.
+  - *Migration:* production → `foundation.WithHTTP(httpserver.WithAdminGuard(auth.Middleware(v), auth.RequireScopes("admin")))` (hoặc guard IP allowlist); local/dev → `httpserver.WithInsecureAdmin()`.
+- **BREAKING — không tin proxy mặc định** (`transport/httpserver`): gin mặc định tin mọi proxy nên client tự đặt `X-Forwarded-For`/`X-Real-IP` để giả IP, né `RateLimit` theo IP và làm sai `client_ip` trong access log. Giờ `ClientIP()` là địa chỉ TCP thật trừ khi peer thuộc proxy được khai báo qua `WithTrustedProxies(...)` / `server.trusted_proxies` (env CSV `APP_SERVER__TRUSTED_PROXIES="10.0.0.0/8,172.16.0.0/12"`). CIDR sai → fail startup.
+  - *Migration:* service đứng sau LB/ingress/mesh PHẢI khai báo CIDR của proxy, nếu không mọi request mang IP của proxy (rate limit theo IP sẽ gom toàn bộ traffic vào một bucket).
+- **BREAKING — JWT bắt buộc `exp`** (`auth`): `JWTVerifier`/`JWKSVerifier` từ chối token không có claim `exp` (trước đây token như vậy có hiệu lực vĩnh viễn).
+  - *Migration:* nếu IdP thật sự phát token không có `exp`, đặt `JWTConfig.AllowMissingExp` / `JWKSConfig.AllowMissingExp` hoặc `APP_AUTH__ALLOW_MISSING_EXP=true` (không khuyến nghị).
+- `auth`: thêm `Leeway` (lệch đồng hồ cho exp/nbf/iat) và `Audiences` (chấp nhận một trong nhiều audience, gộp với `Audience`) cho cả JWT lẫn JWKS; map từ `auth.leeway`, `auth.audiences`.
+- `auth.JWKSVerifier`:
+  - **Key bị thu hồi hết được tin:** bộ key hết hạn sau `KeyTTL` (mặc định 1h) và được tải lại khi verify. Trước đây chỉ tải lại khi gặp `kid` lạ nên key IdP đã gỡ vẫn được tin mãi.
+  - **Chống dồn tải:** nhiều request cùng gặp `kid` lạ chỉ gây một lần gọi JWKS; throttle `RefreshInterval` tính cả lần tải lỗi (trước đây IdP lỗi → mỗi request kid lạ đều gọi endpoint). Tải lỗi → giữ bộ key cũ, log qua `JWKSConfig.Logger` nếu có.
+  - Lần tải JWKS tách khỏi việc huỷ của request (`context.WithoutCancel`) + `FetchTimeout` (mặc định 10s); client mặc định có timeout thay cho `http.DefaultClient`; response JWKS giới hạn 1 MiB.
+  - Hỗ trợ thêm EC (`ES256/384/512`, P-256/384/521), Ed25519 (`EdDSA`) và RSA-PSS (`PS256/384/512`); giới hạn qua `Algorithms`. `HS*`/`none` bị từ chối lúc khởi tạo.
+  - Kiểm `alg` của JWK khớp token; bỏ qua key `use=enc`, RSA < 2048 bit và key hỏng thay vì làm hỏng cả bộ.
+- `config`: `SplitList` chuẩn hoá field `[]string` từ env CSV hoặc YAML list; `ServerSection.TrustedProxies`; `AuthSection.Audiences/Leeway/AllowMissingExp`.
+
 ### Added (observability — metrics exporter)
 - `observability`: **Prometheus metrics exporter** — `Otel.MetricsExporter` (`APP_OTEL__METRICS_EXPORTER`) chọn `otlp` (mặc định, giữ nguyên push tới `Endpoint`) | `prometheus` (expose registry qua `Provider.MetricsHandler()` để Prometheus/VictoriaMetrics **scrape**, KHÔNG push) | `none` (tắt metrics, traces vẫn chạy). `Provider.PrometheusRegisterer()` mở registry để service đăng ký thêm collector (vd metric hand-rolled) vào cùng `/metrics`. Non-breaking (mặc định `otlp`). Deps mới chỉ kéo khi build: `otel/exporters/prometheus`, `prometheus/client_golang`.
 

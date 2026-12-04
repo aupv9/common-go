@@ -48,6 +48,9 @@ func optionsFromConfig(cfg *config.AppConfig) []Option {
 	if cfg.Otel.Enabled {
 		opts = append(opts, WithTracing(cfg.App.Name))
 	}
+	if proxies := config.SplitList(cfg.Server.TrustedProxies); len(proxies) > 0 {
+		opts = append(opts, WithTrustedProxies(proxies...))
+	}
 	if cfg.Server.TLS.Enabled {
 		opts = append(opts, WithTLS(tlsconfig.Config{
 			Enabled:      true,
@@ -88,16 +91,25 @@ func traceIDFromContext(ctx context.Context) string {
 }
 
 // mountRoutes gắn health endpoint + nhóm /admin (loglevel) lên engine. Nhóm
-// /admin được bảo vệ bằng adminGuards (WithAdminGuard) nếu có.
-func mountRoutes(s *Server, reg *health.Registry, lvl *logger.LevelControl) {
+// /admin deny-by-default: chỉ mount khi có guard (WithAdminGuard) hoặc được mở
+// tường minh (WithInsecureAdmin); ngược lại trả 404.
+func mountRoutes(s *Server, reg *health.Registry, lvl *logger.LevelControl, log *slog.Logger) {
 	e := s.Engine()
 	e.GET("/healthz", gin.WrapF(reg.LivenessHandler()))
 	e.GET("/readyz", gin.WrapF(reg.ReadinessHandler()))
 	e.GET("/info", gin.WrapF(reg.InfoHandler()))
 
-	// Quản trị runtime; bảo vệ bằng adminGuards (auth/IP allowlist) nếu được cấu hình.
-	admin := e.Group("/admin", s.opts.adminGuards...)
-	admin.Any("/loglevel", gin.WrapF(lvl.Handler()))
+	switch {
+	case len(s.opts.adminGuards) > 0:
+		admin := e.Group("/admin", s.opts.adminGuards...)
+		admin.Any("/loglevel", gin.WrapF(lvl.Handler()))
+	case s.opts.adminInsecure:
+		log.Warn("admin endpoints mounted WITHOUT protection (WithInsecureAdmin); do not use in production")
+		admin := e.Group("/admin")
+		admin.Any("/loglevel", gin.WrapF(lvl.Handler()))
+	default:
+		log.Info("admin endpoints disabled; enable with WithAdminGuard (or WithInsecureAdmin for local)")
+	}
 }
 
 // run gắn vòng đời server vào fx: OnStart serve trong goroutine, OnStop graceful.

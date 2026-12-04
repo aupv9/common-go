@@ -80,6 +80,64 @@ func TestVerifyEmptyToken(t *testing.T) {
 	}
 }
 
+// TestVerifyClaimRules kiểm luật claim: bắt buộc exp (mặc định), leeway và
+// audience khớp một trong số.
+func TestVerifyClaimRules(t *testing.T) {
+	now := time.Now()
+	tests := []struct {
+		name    string
+		cfg     auth.JWTConfig
+		claims  jwt.MapClaims
+		wantErr bool
+	}{
+		{
+			name:    "missing exp rejected by default",
+			claims:  jwt.MapClaims{"sub": "u", "iss": "iss"},
+			wantErr: true,
+		},
+		{
+			name:   "missing exp allowed when opted in",
+			cfg:    auth.JWTConfig{AllowMissingExp: true},
+			claims: jwt.MapClaims{"sub": "u", "iss": "iss"},
+		},
+		{
+			name:    "expired within leeway is rejected without leeway",
+			claims:  jwt.MapClaims{"sub": "u", "iss": "iss", "exp": now.Add(-10 * time.Second).Unix()},
+			wantErr: true,
+		},
+		{
+			name:   "expired within leeway is accepted with leeway",
+			cfg:    auth.JWTConfig{Leeway: 30 * time.Second},
+			claims: jwt.MapClaims{"sub": "u", "iss": "iss", "exp": now.Add(-10 * time.Second).Unix()},
+		},
+		{
+			name:   "audience matches one of audiences",
+			cfg:    auth.JWTConfig{Audience: "orders", Audiences: []string{"billing"}},
+			claims: jwt.MapClaims{"sub": "u", "iss": "iss", "aud": "billing", "exp": now.Add(time.Hour).Unix()},
+		},
+		{
+			name:    "audience not in list rejected",
+			cfg:     auth.JWTConfig{Audience: "orders", Audiences: []string{"billing"}},
+			claims:  jwt.MapClaims{"sub": "u", "iss": "iss", "aud": "shipping", "exp": now.Add(time.Hour).Unix()},
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := tt.cfg
+			cfg.Algorithm, cfg.Secret, cfg.Issuer = "HS256", testSecret, "iss"
+			v, err := auth.NewJWTVerifier(cfg)
+			if err != nil {
+				t.Fatalf("NewJWTVerifier: %v", err)
+			}
+			_, err = v.Verify(context.Background(), makeToken(t, tt.claims))
+			if (err != nil) != tt.wantErr {
+				t.Errorf("Verify err = %v, wantErr %v", err, tt.wantErr)
+			}
+		})
+	}
+}
+
 func TestNewJWTVerifierRequiresKey(t *testing.T) {
 	if _, err := auth.NewJWTVerifier(auth.JWTConfig{Algorithm: "HS256"}); err == nil {
 		t.Error("expected error when HMAC secret missing")
