@@ -1,10 +1,12 @@
-package outbox
+package postgres_test
 
 import (
 	"context"
 	"encoding/json"
 	"testing"
 
+	"github.com/aupv9/common-go/transport/eventbus/outbox"
+	"github.com/aupv9/common-go/transport/eventbus/outbox/postgres"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -21,7 +23,7 @@ func (f *fakeExecer) Exec(_ context.Context, sql string, args ...any) (pgconn.Co
 
 func TestSaveInsertsRecord(t *testing.T) {
 	f := &fakeExecer{}
-	err := Save(context.Background(), f, Record{
+	err := postgres.Save(context.Background(), f, outbox.Record{
 		Topic:   "orders.created",
 		Key:     []byte("k1"),
 		Value:   []byte("payload"),
@@ -48,11 +50,19 @@ func TestSaveInsertsRecord(t *testing.T) {
 
 func TestSaveNilHeaders(t *testing.T) {
 	f := &fakeExecer{}
-	if err := Save(context.Background(), f, Record{Topic: "t", Value: []byte("v")}); err != nil {
+	if err := postgres.Save(context.Background(), f, outbox.Record{Topic: "t", Value: []byte("v")}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
 	// headers nil → JSON "{}".
 	if string(f.args[3].([]byte)) != "{}" {
 		t.Errorf("nil headers should marshal to {}, got %s", f.args[3].([]byte))
+	}
+}
+
+func TestProcessPendingZeroLimitIsNoop(t *testing.T) {
+	// limit <= 0 không mở transaction (db nil sẽ panic nếu bị gọi).
+	n, err := postgres.NewStore(nil).ProcessPending(context.Background(), 0, nil)
+	if n != 0 || err != nil {
+		t.Errorf("ProcessPending(limit=0) = %d, %v; want 0, nil", n, err)
 	}
 }

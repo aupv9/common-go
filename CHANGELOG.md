@@ -5,6 +5,16 @@ Tất cả thay đổi đáng chú ý của `common-go` được ghi tại đây
 
 ## [Unreleased]
 
+### Changed (outbox — tách khỏi PostgreSQL)
+- **BREAKING — outbox không còn phụ thuộc DB:** package `transport/eventbus/outbox` chỉ còn `Record`, `Message`, interface `Store`, `Relay` và `Module`; không import pgx. Phần PostgreSQL chuyển sang `transport/eventbus/outbox/postgres`: `Schema`, `Execer`, `Save`, `Store` (`NewStore`, `FOR UPDATE SKIP LOCKED`) và fx `Module`. Đổi DB sau này = viết `outbox.Store` mới, không sửa Relay.
+  - *Migration:* `outbox.Save(ctx, tx, rec)` → `postgres.Save(ctx, tx, rec)`; `outbox.Schema` → `postgres.Schema` (DDL không đổi, không cần migration DB); `outbox.NewRelay(pool, pub, log)` → `outbox.NewRelay(postgres.NewStore(pool), pub, log)`. Dùng `outbox.Module` trực tiếp thì thêm `postgres.Module` (cấp `outbox.Store`). `foundation.WithOutbox(...)` giữ nguyên API.
+- `outbox`: publish lỗi giữa batch → các message đã publish TRƯỚC đó giờ được đánh dấu (commit) thay vì rollback cả batch, nên ít bị publish lại hơn; message lỗi và phần sau vẫn được thử lại lượt sau.
+- `outbox.Module`: OnStop chờ vòng relay dừng hẳn (trong hạn stop context) trước khi pool DB/publisher đóng. `WithInterval(0)`/`WithBatchSize(0)` giữ mặc định thay vì panic (`time.NewTicker(0)`) / xử lý 0 message.
+
+### Added (outbox — test)
+- `transport/eventbus/outbox/outboxtest`: `MemoryStore` (Store trong bộ nhớ cho unit test, không cần DB) và `RunStoreContract` — bộ test hợp đồng mà mọi `outbox.Store` phải pass (thứ tự, giới hạn batch, publish-then-mark, dừng ở lỗi đầu tiên, giữ nguyên dữ liệu, không giao trùng khi chạy song song).
+- Integration test Postgres chạy contract trong schema tạm (không đụng bảng sẵn có); CI job `integration` chạy thêm `./transport/eventbus/outbox/...`.
+
 ### Security (hardening — đợt 7)
 - **BREAKING — `/admin/*` deny-by-default** (`transport/httpserver`): nhóm `/admin` (vd `/admin/loglevel`) chỉ được mount khi có `WithAdminGuard(...)` hoặc opt-in tường minh `WithInsecureAdmin()`; mặc định trả 404. Trước đây không có guard thì ai gọi tới cổng HTTP cũng `PUT` đổi được log level.
   - *Migration:* production → `foundation.WithHTTP(httpserver.WithAdminGuard(auth.Middleware(v), auth.RequireScopes("admin")))` (hoặc guard IP allowlist); local/dev → `httpserver.WithInsecureAdmin()`.
