@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"fmt"
 	"strings"
+	"time"
 
 	apperrors "github.com/aupv9/common-go/errors"
 	"github.com/golang-jwt/jwt/v5"
@@ -18,12 +19,66 @@ type JWTConfig struct {
 	Secret string
 	// PublicKeyPEM cho RSA (PEM PKIX/PKCS1).
 	PublicKeyPEM string
-	// Issuer/Audience để validate (rỗng = bỏ qua).
-	Issuer   string
-	Audience string
+	// Issuer để validate (rỗng = bỏ qua).
+	Issuer string
+	// Audience/Audiences: token phải chứa ÍT NHẤT MỘT audience trong tập gộp của
+	// hai field (cả hai rỗng = bỏ qua). Audiences dùng khi service nhận token
+	// phát cho nhiều audience (vd lúc đổi tên/hợp nhất service).
+	Audience  string
+	Audiences []string
 	// ScopeClaim là claim chứa scope (mặc định "scope", space-separated; cũng hỗ
 	// trợ mảng).
 	ScopeClaim string
+	// Leeway là độ lệch đồng hồ cho phép khi kiểm exp/nbf/iat (mặc định 0).
+	Leeway time.Duration
+	// AllowMissingExp cho phép token KHÔNG có claim "exp". Mặc định false: token
+	// thiếu exp bị từ chối, vì nếu không token đó có hiệu lực vĩnh viễn.
+	AllowMissingExp bool
+}
+
+// claimRules gom luật validate claim dùng chung cho JWTVerifier và JWKSVerifier.
+type claimRules struct {
+	issuer          string
+	audiences       []string
+	leeway          time.Duration
+	allowMissingExp bool
+}
+
+// parserOptions dựng option parse/validate: chỉ nhận thuật toán trong methods,
+// BẮT BUỘC exp (trừ khi allowMissingExp), áp leeway, issuer và audience (khớp
+// một trong số).
+func parserOptions(methods []string, r claimRules) []jwt.ParserOption {
+	opts := []jwt.ParserOption{jwt.WithValidMethods(methods)}
+	if !r.allowMissingExp {
+		opts = append(opts, jwt.WithExpirationRequired())
+	}
+	if r.leeway > 0 {
+		opts = append(opts, jwt.WithLeeway(r.leeway))
+	}
+	if r.issuer != "" {
+		opts = append(opts, jwt.WithIssuer(r.issuer))
+	}
+	if len(r.audiences) > 0 {
+		opts = append(opts, jwt.WithAudience(r.audiences...))
+	}
+	return opts
+}
+
+// mergeAudiences gộp Audience đơn và danh sách Audiences, bỏ rỗng/trùng.
+func mergeAudiences(single string, list []string) []string {
+	var out []string
+	seen := map[string]struct{}{}
+	for _, a := range append([]string{single}, list...) {
+		if a = strings.TrimSpace(a); a == "" {
+			continue
+		}
+		if _, dup := seen[a]; dup {
+			continue
+		}
+		seen[a] = struct{}{}
+		out = append(out, a)
+	}
+	return out
 }
 
 // JWTVerifier xác minh JWT bằng HMAC hoặc RSA.
@@ -61,14 +116,12 @@ func NewJWTVerifier(cfg JWTConfig) (*JWTVerifier, error) {
 		return nil, fmt.Errorf("auth: unsupported algorithm %q", cfg.Algorithm)
 	}
 
-	opts := []jwt.ParserOption{jwt.WithValidMethods([]string{alg})}
-	if cfg.Issuer != "" {
-		opts = append(opts, jwt.WithIssuer(cfg.Issuer))
-	}
-	if cfg.Audience != "" {
-		opts = append(opts, jwt.WithAudience(cfg.Audience))
-	}
-	v.parserOpt = opts
+	v.parserOpt = parserOptions([]string{alg}, claimRules{
+		issuer:          cfg.Issuer,
+		audiences:       mergeAudiences(cfg.Audience, cfg.Audiences),
+		leeway:          cfg.Leeway,
+		allowMissingExp: cfg.AllowMissingExp,
+	})
 	return v, nil
 }
 

@@ -24,7 +24,8 @@ golangci-lint run ./...                          # full lint (config in .golangc
 go mod tidy                                       # after adding/removing imports
 
 cd examples/minimal-service && APP_SERVER__PORT=8080 APP_APP__NAME=demo go run .
-# curl localhost:8080/healthz | /readyz | /info | /api/v1/ping | /admin/loglevel
+# curl localhost:8080/healthz | /readyz | /info | /api/v1/ping
+# (/admin/loglevel is NOT mounted unless httpserver.WithAdminGuard or WithInsecureAdmin is passed)
 ```
 
 Default tests are broker/DB-free — pure logic + in-process HTTP/gRPC via `httptest`/bufconn; run with `-race` (the codebase is race-clean). Tests needing real infra live behind `//go:build integration` and self-skip unless env is set:

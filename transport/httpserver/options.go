@@ -40,8 +40,15 @@ type options struct {
 	// extra là middleware do service thêm, gắn SAU bộ middleware chuẩn.
 	extra []gin.HandlerFunc
 
-	// adminGuards là middleware bảo vệ nhóm /admin (vd auth). Rỗng = không bảo vệ.
+	// adminGuards là middleware bảo vệ nhóm /admin (vd auth). Rỗng và
+	// adminInsecure=false → /admin KHÔNG được mount (deny-by-default).
 	adminGuards []gin.HandlerFunc
+	// adminInsecure bật /admin không bảo vệ (opt-in tường minh, chỉ cho local/dev).
+	adminInsecure bool
+
+	// trustedProxies là CIDR/IP của proxy được tin để đọc X-Forwarded-For /
+	// X-Real-IP. Rỗng (mặc định) = không tin proxy nào: ClientIP() là địa chỉ TCP.
+	trustedProxies []string
 }
 
 func defaultOptions() options {
@@ -136,7 +143,26 @@ func WithTLS(cfg tlsconfig.Config) Option {
 }
 
 // WithAdminGuard gắn middleware bảo vệ nhóm endpoint /admin (vd /admin/loglevel)
-// như auth/giới hạn IP. Không set → /admin công khai (chỉ nên dùng ở mạng nội bộ).
+// như auth/giới hạn IP, đồng thời bật nhóm này. Không có guard (và không
+// WithInsecureAdmin) thì /admin KHÔNG được mount — deny-by-default.
+//
+//	httpserver.WithAdminGuard(auth.Middleware(v), auth.RequireScopes("admin"))
 func WithAdminGuard(guards ...gin.HandlerFunc) Option {
 	return func(o *options) { o.adminGuards = append(o.adminGuards, guards...) }
+}
+
+// WithInsecureAdmin mount nhóm /admin KHÔNG có bảo vệ: ai gọi tới cổng HTTP đều
+// đổi được log level. Chỉ dùng cho local/dev, hoặc khi cổng đã được cô lập ở tầng
+// mạng; production nên dùng WithAdminGuard.
+func WithInsecureAdmin() Option {
+	return func(o *options) { o.adminInsecure = true }
+}
+
+// WithTrustedProxies khai báo proxy (CIDR hoặc IP, vd "10.0.0.0/8") được tin để
+// lấy IP client từ X-Forwarded-For / X-Real-IP. Mặc định không tin proxy nào nên
+// ClientIP() (dùng cho rate limit và access log) là địa chỉ TCP thật, client
+// không giả được bằng header. Service đứng sau LB/ingress phải khai báo CIDR của
+// LB/ingress, nếu không mọi request sẽ mang IP của proxy.
+func WithTrustedProxies(cidrs ...string) Option {
+	return func(o *options) { o.trustedProxies = append(o.trustedProxies, cidrs...) }
 }

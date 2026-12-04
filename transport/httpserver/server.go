@@ -55,6 +55,13 @@ func New(log *slog.Logger, opts ...Option) (*Server, error) {
 	gin.SetMode(o.mode)
 	engine := gin.New()
 
+	// gin mặc định tin MỌI proxy (0.0.0.0/0) → client tự đặt X-Forwarded-For để
+	// giả IP, né rate limit theo IP và làm sai access log. Chỉ tin proxy được
+	// khai báo qua WithTrustedProxies (rỗng = không tin ai, dùng địa chỉ TCP).
+	if err := engine.SetTrustedProxies(o.trustedProxies); err != nil {
+		return nil, fmt.Errorf("httpserver: trusted proxies: %w", err)
+	}
+
 	// Bộ middleware chuẩn — thứ tự quan trọng.
 	engine.Use(
 		middleware.ContextLogger(log),

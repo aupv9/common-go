@@ -44,12 +44,13 @@
 
 ## 3. Bảo mật (Security)
 - [x] TLS/mTLS cho HTTP và gRPC (`tlsconfig`, MinVersion 1.2)
-- [x] Xác thực JWT (HMAC/RSA) + JWKS rotation (OIDC) — HTTP middleware + gRPC interceptor + scopes
+- [x] Xác thực JWT (HMAC/RSA) + JWKS (RSA/RSA-PSS/EC/Ed25519) với xoay và thu hồi key (`KeyTTL`), bắt buộc `exp`, leeway, nhiều audience — HTTP middleware + gRPC interceptor + scopes
 - [x] Secret nạp từ file (`file:` ref, hợp Docker/K8s secret)
 - [x] Redaction secret khi log (`slog.LogValuer` cho DB/Auth/Cache section)
 - [x] Redact query param nhạy cảm trong access log
 - [x] Recovery không lộ stack/panic detail ra client
-- [x] Endpoint `/admin/*` bảo vệ được (`WithAdminGuard`)
+- [x] Endpoint `/admin/*` deny-by-default: chỉ mount khi có `WithAdminGuard` (hoặc opt-in `WithInsecureAdmin` cho local)
+- [x] Không tin proxy mặc định: IP client (rate limit, access log) không giả được bằng `X-Forwarded-For`; khai báo proxy qua `server.trusted_proxies`
 - [~] Body size limit, security headers, CORS — có sẵn, **service tự bật** theo nhu cầu
 
 ## 4. Observability
@@ -104,7 +105,8 @@
 
 ## Việc service PHẢI làm khi tích hợp (per-service)
 - [ ] Bật TLS prod (`server.tls.*` / `grpc.tls.*`) hoặc terminate ở ingress/mesh
-- [ ] Bảo vệ `/admin/*` (`WithAdminGuard`) hoặc chặn ở mạng nội bộ
+- [ ] Muốn dùng `/admin/*` (log level runtime) → bật bằng `WithAdminGuard` (auth/IP allowlist); mặc định đã tắt
+- [ ] Đứng sau LB/ingress/mesh → khai báo `server.trusted_proxies` (CIDR của proxy), nếu không mọi request mang IP của proxy
 - [ ] Đặt `APP_OTEL__ENABLED=true` + endpoint collector ở prod
 - [ ] Cấu hình secret qua `file:` ref / secret manager (không hardcode)
 - [ ] Bật rate limit / body limit / security headers / CORS theo nhu cầu endpoint
