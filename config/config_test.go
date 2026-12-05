@@ -78,11 +78,12 @@ func TestEnvListIsCSV(t *testing.T) {
 	}
 }
 
-// TestEnvHealthAndCacheKeys: các key mới (drain, Redis ACL/TLS/Sentinel/cluster)
-// map đúng từ env.
+// TestEnvHealthAndCacheKeys: các key mới (drain, Redis ACL/TLS/Sentinel/cluster,
+// độ trễ retry-topic) map đúng từ env.
 func TestEnvHealthAndCacheKeys(t *testing.T) {
 	t.Setenv("APP_CONFIG_FILE", "")
 	t.Setenv("APP_HEALTH__DRAIN_DELAY", "7s")
+	t.Setenv("APP_EVENTBUS__ASYNC_RETRY_DELAY", "30s")
 	t.Setenv("APP_CACHE__USERNAME", "app")
 	t.Setenv("APP_CACHE__MASTER_NAME", "mymaster")
 	t.Setenv("APP_CACHE__SENTINEL_PASSWORD", "file:/run/secrets/sentinel")
@@ -96,6 +97,9 @@ func TestEnvHealthAndCacheKeys(t *testing.T) {
 	if cfg.Health.DrainDelay != 7*time.Second || c.Username != "app" || c.MasterName != "mymaster" ||
 		c.SentinelPassword != "file:/run/secrets/sentinel" || !c.ClusterMode || !c.TLS.Enabled {
 		t.Errorf("health = %+v, cache = %+v", cfg.Health, c)
+	}
+	if cfg.EventBus.AsyncRetryDelay != 30*time.Second {
+		t.Errorf("eventbus.async_retry_delay = %v, want 30s", cfg.EventBus.AsyncRetryDelay)
 	}
 }
 

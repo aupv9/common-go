@@ -62,6 +62,11 @@ eventbus:
     - localhost:9092
   group_id: {{.Name}}
   dlq_enabled: true
+  # Retry không chặn partition: message lỗi sang <topic>.retry, xử lý lại sau
+  # async_retry_delay (tối đa retry_max lần rồi vào DLQ). Service phải Subscribe
+  # cả topic "<topic>.retry" với cùng handler.
+  # async_retry: true
+  # async_retry_delay: 5s
   # Kafka managed (Confluent Cloud, MSK...): bật TLS + SASL, mật khẩu qua file: secret.
   # tls:
   #   enabled: true

@@ -5,6 +5,12 @@ Tất cả thay đổi đáng chú ý của `common-go` được ghi tại đây
 
 ## [Unreleased]
 
+### Fixed (eventbus — retry-topic có độ trễ)
+- **`AsyncRetry` không còn là vòng lặp nóng:** trước đây message ở retry-topic được đọc lại ngay, nên `RetryMax` lần thử cháy hết trong vài mili giây và message vào DLQ trước khi sự cố tạm thời (downstream restart, mạng chập chờn) kịp qua. Giờ message đẩy sang retry-topic mang header `x-retry-not-before` (Unix ms) = lúc đẩy + `AsyncRetryDelay`; consumer chờ tới hạn rồi mới gọi handler. Việc chờ chỉ chặn partition của retry-topic, không chặn topic gốc. Độ trễ cố định nên message trong retry-topic tới hạn đúng theo thứ tự offset. Thời gian chờ bị chặn trên bởi `AsyncRetryDelay` của consumer (header sai hoặc đồng hồ lệch không giữ partition quá lâu).
+- Config mới `kafka.Config.AsyncRetryDelay` / `eventbus.async_retry_delay` (`APP_EVENTBUS__ASYNC_RETRY_DELAY`), mặc định **5s**. **Thay đổi hành vi:** service đang bật `async_retry` sẽ thấy mỗi lần retry cách nhau 5s (trước đây ~0); với `RetryMax` 3, message vào DLQ sau ~15s thay vì ngay lập tức.
+- **`Subscriber.Close` không còn treo:** Close ngắt mọi lượt chờ (chờ tới hạn retry, backoff giữa các lần retry inline, thử lại việc đẩy retry-topic/DLQ) kể cả khi ctx truyền vào `Subscribe` không bao giờ huỷ. Trước đây nếu broker không nhận được message DLQ, Close chờ vô hạn. Handler đang chạy vẫn được chạy xong.
+- **Shutdown không đẩy DLQ sớm:** message lỗi đúng lúc shutdown (ctx huỷ hoặc Close) không còn bị đẩy sang retry-topic/DLQ, chỉ không commit để được giao lại sau restart. Trước đây lượt retry inline bị ngắt giữa chừng có thể khiến message vào DLQ khi chưa thử đủ.
+
 ### Fixed (gRPC — một error model cho hai transport)
 - **gRPC không còn làm mất mã lỗi:** `Code` và `Metadata` của `AppError` đi kèm status dưới dạng chi tiết `errdetails.ErrorInfo` (`Reason` = Code, `Domain` = `app.name`, metadata đổi sang chuỗi — kiểu khác chuỗi mã hoá JSON), giống error body của HTTP. Client gọi `grpcserver.ErrorFromStatus(err)` để lấy lại `*errors.AppError` (Kind suy từ gRPC code; không có ErrorInfo thì Code là tên code dạng `NOT_FOUND`). Option `grpcserver.WithErrorDomain`.
 - **Không lộ lỗi nội bộ qua gRPC:** `AppError` bọc một lỗi gRPC của tầng dưới (Cause) trước đây bị thay bằng status của tầng dưới, kèm message là toàn bộ chuỗi lỗi nội bộ. Giờ `AppError` được ưu tiên; status trả thẳng (hoặc wrap bằng `fmt.Errorf`) vẫn giữ nguyên, với message gốc.

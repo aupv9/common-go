@@ -170,6 +170,8 @@ type EventBusSection struct {
 	AsyncRetry   bool          `koanf:"async_retry"`   // retry phi-chặn qua retry-topic
 	RetrySuffix  string        `koanf:"retry_suffix"`  // hậu tố retry-topic
 
+	AsyncRetryDelay time.Duration `koanf:"async_retry_delay"` // chờ trước mỗi lần xử lý lại từ retry-topic (mặc định 5s)
+
 	DialTimeout    time.Duration    `koanf:"dial_timeout"`    // hạn kết nối broker (gồm TLS + SASL)
 	BatchTimeout   time.Duration    `koanf:"batch_timeout"`   // gom batch khi publish (mặc định 10ms)
 	CommitInterval time.Duration    `koanf:"commit_interval"` // 0 = commit đồng bộ từng message

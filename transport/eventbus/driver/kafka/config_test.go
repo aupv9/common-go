@@ -109,6 +109,7 @@ func TestConfigFromApp(t *testing.T) {
 	cfg.EventBus.Brokers = []string{"k1:9093,k2:9093"} // như khi đi từ env CSV
 	cfg.EventBus.BatchTimeout = 20 * time.Millisecond
 	cfg.EventBus.CommitInterval = time.Second
+	cfg.EventBus.AsyncRetryDelay = 30 * time.Second
 	cfg.EventBus.TLS.Enabled = true
 	cfg.EventBus.SASL = config.SASLSection{Mechanism: "scram-sha-512", Username: "svc", Password: "file:" + secret}
 
@@ -121,6 +122,12 @@ func TestConfigFromApp(t *testing.T) {
 	}
 	if kc.BatchTimeout != 20*time.Millisecond || kc.CommitInterval != time.Second {
 		t.Errorf("BatchTimeout = %v, CommitInterval = %v", kc.BatchTimeout, kc.CommitInterval)
+	}
+	if kc.AsyncRetryDelay != 30*time.Second {
+		t.Errorf("AsyncRetryDelay = %v, want 30s", kc.AsyncRetryDelay)
+	}
+	if def, _ := configFromApp(config.DefaultAppConfig()); def.AsyncRetryDelay != defaultAsyncRetryDelay {
+		t.Errorf("default AsyncRetryDelay = %v, want %v", def.AsyncRetryDelay, defaultAsyncRetryDelay)
 	}
 	if kc.TLS == nil || kc.SASL == nil || kc.SASL.Name() != "SCRAM-SHA-512" {
 		t.Errorf("TLS set = %v, SASL = %v", kc.TLS != nil, kc.SASL)

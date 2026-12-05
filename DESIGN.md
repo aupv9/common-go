@@ -342,7 +342,7 @@ func New(opts ...Option) (*Server, error) {
 ### 10.2 Roadmap mở rộng còn lại
 | Hạng mục | Trạng thái / Ghi chú |
 |---|---|
-| Eventbus retry phi-chặn (retry-topic) | ✅ Làm: `AsyncRetry` + `RetrySuffix` (đẩy `<topic>.retry`, escalate DLQ theo `x-retry-count`) |
+| Eventbus retry phi-chặn (retry-topic) | ✅ Làm: `AsyncRetry` + `RetrySuffix` (đẩy `<topic>.retry`, escalate DLQ theo `x-retry-count`); độ trễ cố định `AsyncRetryDelay` qua header `x-retry-not-before` (một retry-topic, tới hạn theo thứ tự offset — backoff tăng dần sẽ cần một topic cho mỗi mức trễ) |
 | Outbox / idempotency | ✅ Làm: `transport/eventbus/outbox` (lõi không phụ thuộc DB: interface `Store` + `Relay`) + `outbox/postgres` (`Save` trong tx, FOR UPDATE SKIP LOCKED); `outboxtest.RunStoreContract` cho Store của DB khác |
 | Integration tests trong CI | ✅ Khung gated `integration` + `.github/workflows/ci.yml` (job pg/redis); GitHub Actions |
 | Service discovery (Consul/etcd/Nacos) | Hoãn — thường để k8s + DNS lo; thêm khi chạy ngoài k8s |
