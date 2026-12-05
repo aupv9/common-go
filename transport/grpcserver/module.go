@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/aupv9/common-go/config"
+	"github.com/aupv9/common-go/health"
 	"github.com/aupv9/common-go/tlsconfig"
 )
 
@@ -17,18 +18,30 @@ import (
 // opts là option bổ sung, áp dụng sau khi map từ *config.AppConfig.
 func Module(opts ...Option) fx.Option {
 	return fx.Module("grpcserver",
-		fx.Provide(func(cfg *config.AppConfig, log *slog.Logger) (*Server, error) {
-			base := optionsFromConfig(cfg)
-			return New(log, append(base, opts...)...)
+		fx.Provide(func(p serverParams) (*Server, error) {
+			base := optionsFromConfig(p.Cfg)
+			if p.Registry != nil {
+				base = append(base, WithHealthRegistry(p.Registry))
+			}
+			return New(p.Log, append(base, opts...)...)
 		}),
 		fx.Provide(func(s *Server) *grpc.Server { return s.Server() }),
 		fx.Invoke(run),
 	)
 }
 
+// serverParams: health.Registry là tuỳ chọn (có khi app dùng foundation.Core).
+type serverParams struct {
+	fx.In
+	Cfg      *config.AppConfig
+	Log      *slog.Logger
+	Registry *health.Registry `optional:"true"`
+}
+
 func optionsFromConfig(cfg *config.AppConfig) []Option {
 	opts := []Option{
 		WithAddr(cfg.GRPC.Host, cfg.GRPC.Port),
+		WithErrorDomain(cfg.App.Name),
 		WithReflection(cfg.GRPC.Reflection),
 		WithShutdownTimeout(cfg.GRPC.ShutdownTimeout),
 		WithTracing(cfg.Otel.Enabled),
@@ -66,6 +79,13 @@ func run(lc fx.Lifecycle, s *Server, log *slog.Logger) {
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
+			// Drain trước (health NOT_SERVING rồi chờ health.drain_delay) để LB gỡ
+			// pod trước khi server dừng nhận kết nối.
+			if reg := s.opts.registry; reg != nil {
+				if err := reg.Drain(ctx); err != nil {
+					log.Warn("grpc server drain interrupted", slog.Any("error", err))
+				}
+			}
 			return s.Shutdown(ctx)
 		},
 	})

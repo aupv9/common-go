@@ -5,6 +5,7 @@ import (
 
 	"google.golang.org/grpc"
 
+	"github.com/aupv9/common-go/health"
 	"github.com/aupv9/common-go/tlsconfig"
 )
 
@@ -24,6 +25,11 @@ type options struct {
 	serverOpts []grpc.ServerOption
 
 	tls tlsconfig.Config
+
+	// errorDomain điền vào ErrorInfo.Domain của lỗi trả ra (thường là tên service).
+	errorDomain string
+	// registry: nếu có, health service trả trạng thái theo readiness của nó.
+	registry *health.Registry
 }
 
 func defaultOptions() options {
@@ -75,6 +81,19 @@ func WithStreamInterceptor(i ...grpc.StreamServerInterceptor) Option {
 // WithServerOption cấp thêm grpc.ServerOption thô (vd transport credentials).
 func WithServerOption(opt ...grpc.ServerOption) Option {
 	return func(o *options) { o.serverOpts = append(o.serverOpts, opt...) }
+}
+
+// WithErrorDomain đặt Domain trong errdetails.ErrorInfo đính kèm lỗi trả ra
+// (AIP-193: nhóm logic của Reason, thường là tên service). Module đặt bằng
+// app.name.
+func WithErrorDomain(domain string) Option { return func(o *options) { o.errorDomain = domain } }
+
+// WithHealthRegistry nối health service (grpc.health.v1) với health.Registry:
+// Check cho service "" trả NOT_SERVING khi một checker của readiness lỗi hoặc
+// khi Registry bắt đầu drain (Watch nhận NOT_SERVING ngay lúc drain bắt đầu).
+// Module tự nối khi app có health.Registry.
+func WithHealthRegistry(reg *health.Registry) Option {
+	return func(o *options) { o.registry = reg }
 }
 
 // WithTLS bật TLS/mTLS cho gRPC server (xem tlsconfig.Config).

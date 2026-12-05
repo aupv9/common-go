@@ -1,9 +1,14 @@
 package grpcserver
 
 import (
+	"io"
+	"log/slog"
 	"testing"
 
+	"go.uber.org/fx"
+
 	"github.com/aupv9/common-go/config"
+	"github.com/aupv9/common-go/health"
 )
 
 func TestOptionsFromConfig(t *testing.T) {
@@ -37,5 +42,32 @@ func TestOptionsFromConfig(t *testing.T) {
 	}
 	if !o.tls.Enabled || o.tls.CertFile != "c" {
 		t.Errorf("tls = %+v", o.tls)
+	}
+}
+
+// TestModuleWiresHealthRegistry: Module tự nối health.Registry (nếu app có) và
+// đặt ErrorDomain = app.name; không có Registry vẫn chạy.
+func TestModuleWiresHealthRegistry(t *testing.T) {
+	cfg := config.DefaultAppConfig()
+	cfg.App.Name = "orders"
+	cfg.GRPC.Port = 0
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	reg := health.NewRegistry("orders", "test")
+
+	for _, withReg := range []bool{true, false} {
+		var srv *Server
+		opts := []fx.Option{fx.Supply(cfg, log), Module(), fx.Populate(&srv), fx.NopLogger}
+		if withReg {
+			opts = append(opts, fx.Supply(reg))
+		}
+		if err := fx.New(opts...).Err(); err != nil {
+			t.Fatalf("withReg=%v: %v", withReg, err)
+		}
+		if (srv.opts.registry != nil) != withReg {
+			t.Errorf("withReg=%v: registry wired = %v", withReg, srv.opts.registry != nil)
+		}
+		if srv.opts.errorDomain != "orders" {
+			t.Errorf("errorDomain = %q, want orders", srv.opts.errorDomain)
+		}
 	}
 }

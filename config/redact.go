@@ -52,9 +52,14 @@ func (s EventBusSection) LogValue() slog.Value {
 func (s CacheSection) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.Any("addrs", s.Addrs),
+		slog.Bool("cluster_mode", s.ClusterMode),
+		slog.String("username", s.Username),
 		slog.Int("db", s.DB),
+		slog.String("master_name", s.MasterName),
 		slog.Int("pool_size", s.PoolSize),
+		slog.Bool("tls", s.TLS.Enabled),
 		slog.String("password", maskIf(s.Password)),
+		slog.String("sentinel_password", maskIf(s.SentinelPassword)),
 	)
 }
 

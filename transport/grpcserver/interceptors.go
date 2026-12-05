@@ -84,21 +84,22 @@ func recoveryStream() grpc.StreamServerInterceptor {
 	}
 }
 
-// errorMapUnary chuyển error trả về của handler thành *status.Status chuẩn.
-func errorMapUnary() grpc.UnaryServerInterceptor {
+// errorMapUnary chuyển error trả về của handler thành *status.Status chuẩn
+// (domain điền vào ErrorInfo.Domain).
+func errorMapUnary(domain string) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		resp, err := handler(ctx, req)
 		if err == nil {
 			return resp, nil
 		}
-		return resp, toStatus(err).Err()
+		return resp, toStatus(err, domain).Err()
 	}
 }
 
-func errorMapStream() grpc.StreamServerInterceptor {
+func errorMapStream(domain string) grpc.StreamServerInterceptor {
 	return func(srv any, ss grpc.ServerStream, _ *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
 		if err := handler(srv, ss); err != nil {
-			return toStatus(err).Err()
+			return toStatus(err, domain).Err()
 		}
 		return nil
 	}

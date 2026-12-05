@@ -19,6 +19,11 @@ server:
   # (mặc định không tin proxy nào). Env: APP_SERVER__TRUSTED_PROXIES="10.0.0.0/8"
   # trusted_proxies:
   #   - 10.0.0.0/8
+
+# Trên Kubernetes: khi tắt, /readyz trả 503 rồi chờ drain_delay trước khi dừng
+# server để LB kịp gỡ pod (drain_delay + shutdown_timeout < terminationGracePeriodSeconds).
+# health:
+#   drain_delay: 5s
 {{- if .Postgres}}
 
 database:
@@ -37,6 +42,12 @@ cache:
   addrs:
     - localhost:6379
   pool_size: 10
+  # Redis managed: ACL user + TLS; Sentinel: master_name + addrs của sentinel;
+  # ElastiCache cluster mode qua configuration endpoint: cluster_mode: true.
+  # username: {{.Name}}
+  # password: file:/run/secrets/redis-password
+  # tls:
+  #   enabled: true
 {{- end}}
 {{- if .GRPC}}
 

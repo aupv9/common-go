@@ -9,6 +9,8 @@ package cache_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -96,5 +98,78 @@ func TestIntegrationRedisLimiter(t *testing.T) {
 	}
 	if a3 {
 		t.Error("third should be limited")
+	}
+}
+
+// TestIntegrationFencingTokenIncreases: mỗi lần giành lock có fencing token lớn
+// hơn lần trước (kể cả khi lock cũ hết hạn chứ không release); lần giành thất
+// bại không tiêu số.
+func TestIntegrationFencingTokenIncreases(t *testing.T) {
+	addr := addrOrSkip(t)
+	ctx := context.Background()
+	rdb, err := cache.New(ctx, cache.Config{Addrs: []string{addr}})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer rdb.Close()
+	key := fmt.Sprintf("it:fence:%d", time.Now().UnixNano())
+	t.Cleanup(func() { rdb.Del(ctx, key, "{"+key+"}:fence") })
+
+	first, err := cache.AcquireLock(ctx, rdb, key, 100*time.Millisecond)
+	if err != nil {
+		t.Fatalf("acquire: %v", err)
+	}
+	if _, err := cache.AcquireLock(ctx, rdb, key, time.Second); !errors.Is(err, cache.ErrLockNotAcquired) {
+		t.Fatalf("second acquire = %v, want ErrLockNotAcquired", err)
+	}
+	time.Sleep(150 * time.Millisecond) // first hết hạn mà không release
+
+	second, err := cache.AcquireLock(ctx, rdb, key, time.Second)
+	if err != nil {
+		t.Fatalf("acquire after expiry: %v", err)
+	}
+	if second.Fence() != first.Fence()+1 {
+		t.Errorf("fences = %d then %d; want strictly increasing by one", first.Fence(), second.Fence())
+	}
+	if err := first.Refresh(ctx); !errors.Is(err, cache.ErrLockLost) {
+		t.Errorf("stale holder Refresh = %v, want ErrLockLost", err)
+	}
+	_ = second.Release(ctx)
+
+	third, err := cache.AcquireLock(ctx, rdb, key, time.Second)
+	if err != nil {
+		t.Fatalf("acquire after release: %v", err)
+	}
+	defer third.Release(ctx) //nolint:errcheck
+	if third.Fence() <= second.Fence() {
+		t.Errorf("fence after release = %d, want > %d", third.Fence(), second.Fence())
+	}
+}
+
+// TestIntegrationACLUser: kết nối bằng ACL username (Redis 6+).
+func TestIntegrationACLUser(t *testing.T) {
+	addr := addrOrSkip(t)
+	ctx := context.Background()
+	admin, err := cache.New(ctx, cache.Config{Addrs: []string{addr}})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer admin.Close()
+	user := fmt.Sprintf("it-user-%d", time.Now().UnixNano())
+	if err := admin.Do(ctx, "ACL", "SETUSER", user, "on", ">it-pass", "~it:*", "+@all").Err(); err != nil {
+		t.Skipf("ACL not supported: %v", err)
+	}
+	t.Cleanup(func() { admin.Do(ctx, "ACL", "DELUSER", user) })
+
+	rdb, err := cache.New(ctx, cache.Config{Addrs: []string{addr}, Username: user, Password: "it-pass"})
+	if err != nil {
+		t.Fatalf("New with ACL user: %v", err)
+	}
+	defer rdb.Close()
+	if who, err := rdb.Do(ctx, "ACL", "WHOAMI").Text(); err != nil || who != user {
+		t.Errorf("WHOAMI = %q, %v; want %q", who, err, user)
+	}
+	if _, err := cache.New(ctx, cache.Config{Addrs: []string{addr}, Username: user, Password: "wrong"}); err == nil {
+		t.Error("wrong password should fail")
 	}
 }
