@@ -5,6 +5,8 @@ package kafka
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	kafkago "github.com/segmentio/kafka-go"
 	"go.opentelemetry.io/otel"
@@ -55,12 +57,48 @@ func (p *Publisher) Publish(ctx context.Context, topic string, msg eventbus.Mess
 
 	eventbus.InjectTrace(ctx, &msg)
 
-	return p.writer.WriteMessages(ctx, kafkago.Message{
+	err := p.writer.WriteMessages(ctx, kafkago.Message{
 		Topic:   topic,
 		Key:     msg.Key,
 		Value:   msg.Value,
 		Headers: toKafkaHeaders(msg.Headers),
 	})
+	return classifyWriteError(err)
+}
+
+// permanentCodes là mã lỗi Kafka gắn với chính message: gửi lại y nguyên vẫn lỗi.
+// Lỗi phân quyền/topic chưa tồn tại không nằm ở đây vì có thể tự hết (sửa ACL,
+// topic được tạo).
+var permanentCodes = map[kafkago.Error]bool{
+	kafkago.MessageSizeTooLarge: true,
+	kafkago.RecordListTooLarge:  true,
+	kafkago.InvalidRecord:       true,
+	kafkago.InvalidTopic:        true,
+}
+
+// classifyWriteError bọc eventbus.ErrPermanent quanh lỗi do chính message (kể cả
+// MessageTooLargeError phía client). kafka-go gói lỗi từng message trong
+// WriteErrors (không hỗ trợ errors.As đi vào trong) nên phải duyệt tay.
+func classifyWriteError(err error) error {
+	if err == nil {
+		return nil
+	}
+	candidates := []error{err}
+	var we kafkago.WriteErrors
+	if errors.As(err, &we) {
+		candidates = we
+	}
+	for _, e := range candidates {
+		if e == nil {
+			continue
+		}
+		var tooLarge kafkago.MessageTooLargeError
+		var code kafkago.Error
+		if errors.As(e, &tooLarge) || (errors.As(e, &code) && permanentCodes[code]) {
+			return fmt.Errorf("%w: %w", eventbus.ErrPermanent, err)
+		}
+	}
+	return err
 }
 
 // Close flush buffer và đóng writer.

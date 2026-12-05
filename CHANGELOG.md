@@ -5,6 +5,14 @@ Tất cả thay đổi đáng chú ý của `common-go` được ghi tại đây
 
 ## [Unreleased]
 
+### Changed (outbox — message độc, dọn bảng, thứ tự khi nhiều replica)
+- **BREAKING (vận hành) — schema outbox mới:** chạy lại `postgres.Schema` dưới dạng một migration MỚI trước khi deploy bản này. Schema idempotent: thêm cột `attempts`, `last_error`, `failed_at` và thay index `idx_outbox_unpublished` bằng `idx_outbox_pending`, không mất dữ liệu. Nếu chưa chạy, relay báo lỗi cột không tồn tại và đứng lại (message không mất, nhưng không được publish).
+- **Message độc không còn chặn cả outbox:** `eventbus.ErrPermanent` (mới) đánh dấu lỗi do chính message; driver Kafka bọc nó quanh `MessageSizeTooLarge`, `RecordListTooLarge`, `InvalidRecord`, `InvalidTopic` và `MessageTooLargeError` phía client. Relay cách ly message đó (`failed_at`, giữ lại để điều tra) rồi publish tiếp; lỗi tạm thời (broker sập) vẫn dừng batch để giữ thứ tự. Mỗi lần thất bại tăng `attempts` và lưu `last_error`. `WithMaxAttempts(n)` cách ly cả lỗi tạm thời sau n lần (mặc định tắt). `postgres.Store.Requeue(ids...)` đưa message đã cách ly về hàng đợi sau khi sửa nguyên nhân.
+- **Bảng outbox không còn phình vô hạn:** relay xoá message ĐÃ publish cũ hơn `WithRetention` (mặc định 7 ngày; `WithRetention(0)` để giữ mãi), theo lô 1000 row, tối đa mỗi phút một lượt. Message chưa publish hoặc đã cách ly không bao giờ bị xoá. Interface tuỳ chọn `outbox.Purger`; `Relay.PurgeOnce` để dọn thủ công. **Thay đổi hành vi:** message đã publish quá 7 ngày sẽ bị xoá.
+- **Giữ thứ tự khi chạy nhiều replica:** trước đây mỗi replica khoá một lô khác nhau (`SKIP LOCKED`) và publish song song nên message cùng key có thể ra Kafka sai thứ tự. Store Postgres giờ giành advisory lock theo transaction: tại một thời điểm chỉ một relay chạy trên toàn cluster. `postgres.NewStore(pool, postgres.WithConcurrentRelays())` để tắt khi không cần thứ tự.
+- Relay chạy lượt kế tiếp ngay khi lượt trước đầy batch (xả backlog trong một chu kỳ thay vì một batch mỗi chu kỳ).
+- Hợp đồng `outbox.Store` mở rộng: `Message.Attempts`, `outbox.ErrQuarantine`/`outbox.Quarantine`; `RunStoreContract` thêm kiểm cách ly, đếm số lần thử và dọn bảng (nếu Store implement `Purger`).
+
 ### Fixed (eventbus — độ tin cậy)
 - **Handler panic không còn làm sập process:** panic trong handler Kafka được chuyển thành lỗi (log kèm stack) và đi đường retry → retry-topic/DLQ như mọi lỗi khác.
 - **Consumer không còn chết im lặng:** lỗi `FetchMessage` (vd group coordinator chưa sẵn sàng) được thử lại với backoff 100ms→5s thay vì kết thúc goroutine. Log lỗi nội bộ của kafka-go (mất kết nối, lỗi group) giờ đi ra slog thay vì bị bỏ.

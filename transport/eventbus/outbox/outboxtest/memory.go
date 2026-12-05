@@ -5,24 +5,35 @@ package outboxtest
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/aupv9/common-go/transport/eventbus/outbox"
 )
 
-// MemoryStore là outbox.Store trong bộ nhớ: dùng để unit test Relay hoặc code
-// service mà không cần DB, đồng thời là bản tham chiếu của hợp đồng Store. Không
-// bền vững — KHÔNG dùng cho production.
+// MemoryStore là outbox.Store (kèm outbox.Purger) trong bộ nhớ: dùng để unit test
+// Relay hoặc code service mà không cần DB, đồng thời là bản tham chiếu của hợp
+// đồng Store. Không bền vững — KHÔNG dùng cho production.
 type MemoryStore struct {
-	mu        sync.Mutex
-	nextID    int64
-	pending   []outbox.Message // theo thứ tự ghi
-	inFlight  map[string]bool  // đang được một ProcessPending giữ (≈ row lock)
-	published []outbox.Message
+	mu          sync.Mutex
+	nextID      int64
+	pending     []outbox.Message // theo thứ tự ghi
+	inFlight    map[string]bool  // đang được một ProcessPending giữ (≈ row lock)
+	published   []publishedMessage
+	quarantined []outbox.Message
 }
 
-var _ outbox.Store = (*MemoryStore)(nil)
+type publishedMessage struct {
+	msg outbox.Message
+	at  time.Time
+}
+
+var (
+	_ outbox.Store  = (*MemoryStore)(nil)
+	_ outbox.Purger = (*MemoryStore)(nil)
+)
 
 // NewMemoryStore tạo MemoryStore rỗng.
 func NewMemoryStore() *MemoryStore {
@@ -39,7 +50,7 @@ func (s *MemoryStore) Save(r outbox.Record) string {
 	return id
 }
 
-// Pending trả số message chưa publish.
+// Pending trả số message chưa publish (không tính message đã cách ly).
 func (s *MemoryStore) Pending() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -51,15 +62,37 @@ func (s *MemoryStore) Published() []outbox.Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]outbox.Message, len(s.published))
-	for i, m := range s.published {
-		out[i] = outbox.Message{ID: m.ID, Record: cloneRecord(m.Record)}
+	for i, p := range s.published {
+		out[i] = cloneMessage(p.msg)
 	}
 	return out
 }
 
+// Quarantined trả bản sao các message đã bị cách ly.
+func (s *MemoryStore) Quarantined() []outbox.Message {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]outbox.Message, len(s.quarantined))
+	for i, m := range s.quarantined {
+		out[i] = cloneMessage(m)
+	}
+	return out
+}
+
+// outcome là kết quả xử lý một message trong batch.
+type outcome int
+
+const (
+	untouched outcome = iota
+	markPublished
+	markQuarantined
+	markFailed
+)
+
 // ProcessPending giữ đúng hợp đồng outbox.Store: giành tối đa limit message chưa
 // publish và chưa bị lời gọi khác giữ (≈ SKIP LOCKED), gọi handle theo thứ tự
-// ghi, đánh dấu những message handle thành công và dừng ở lỗi đầu tiên.
+// ghi; đánh dấu publish khi handle thành công, cách ly khi handle trả lỗi bọc
+// outbox.ErrQuarantine, tăng Attempts và dừng ở lỗi khác.
 func (s *MemoryStore) ProcessPending(ctx context.Context, limit int, handle outbox.HandleFunc) (int, error) {
 	if limit <= 0 {
 		return 0, nil
@@ -76,39 +109,91 @@ func (s *MemoryStore) ProcessPending(ctx context.Context, limit int, handle outb
 		}
 		s.inFlight[m.ID] = true
 		// Giao bản sao: handle (vd Publisher) có thể sửa Headers.
-		batch = append(batch, outbox.Message{ID: m.ID, Record: cloneRecord(m.Record)})
+		batch = append(batch, cloneMessage(m))
 	}
 	s.mu.Unlock()
 
-	done := 0
+	results := make([]outcome, len(batch))
+	published := 0
 	var handleErr error
-	for _, m := range batch {
-		if handleErr = handle(ctx, m); handleErr != nil {
-			break
+	for i, m := range batch {
+		err := handle(ctx, m)
+		switch {
+		case err == nil:
+			results[i] = markPublished
+			published++
+			continue
+		case errors.Is(err, outbox.ErrQuarantine):
+			results[i] = markQuarantined
+			continue
 		}
-		done++
+		results[i] = markFailed
+		handleErr = err
+		break
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := time.Now()
 	for i, m := range batch {
 		delete(s.inFlight, m.ID)
-		if i < done {
-			s.markPublished(m.ID)
+		switch results[i] {
+		case markPublished:
+			if pm, ok := s.takePending(m.ID); ok {
+				s.published = append(s.published, publishedMessage{msg: pm, at: now})
+			}
+		case markQuarantined:
+			if qm, ok := s.takePending(m.ID); ok {
+				qm.Attempts++
+				s.quarantined = append(s.quarantined, qm)
+			}
+		case markFailed:
+			s.incAttempts(m.ID)
 		}
 	}
-	return done, handleErr
+	return published, handleErr
 }
 
-// markPublished chuyển message id từ pending sang published (gọi khi giữ mu).
-func (s *MemoryStore) markPublished(id string) {
+// PurgePublished xoá tối đa limit message đã publish trước before (cũ nhất trước).
+func (s *MemoryStore) PurgePublished(_ context.Context, before time.Time, limit int) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := s.published[:0]
+	purged := 0
+	for _, p := range s.published {
+		if purged < limit && p.at.Before(before) {
+			purged++
+			continue
+		}
+		kept = append(kept, p)
+	}
+	s.published = kept
+	return purged, nil
+}
+
+// takePending gỡ message id khỏi pending và trả nó (gọi khi giữ mu).
+func (s *MemoryStore) takePending(id string) (outbox.Message, bool) {
 	for i, m := range s.pending {
 		if m.ID == id {
-			s.published = append(s.published, m)
 			s.pending = append(s.pending[:i], s.pending[i+1:]...)
+			return m, true
+		}
+	}
+	return outbox.Message{}, false
+}
+
+// incAttempts tăng số lần thất bại của message đang chờ (gọi khi giữ mu).
+func (s *MemoryStore) incAttempts(id string) {
+	for i := range s.pending {
+		if s.pending[i].ID == id {
+			s.pending[i].Attempts++
 			return
 		}
 	}
+}
+
+func cloneMessage(m outbox.Message) outbox.Message {
+	return outbox.Message{ID: m.ID, Attempts: m.Attempts, Record: cloneRecord(m.Record)}
 }
 
 // cloneRecord sao chép sâu Record để kho không chia sẻ slice/map với caller.
