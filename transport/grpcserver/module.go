@@ -4,10 +4,11 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/aupv9/common-go/config"
-	"github.com/aupv9/common-go/tlsconfig"
 	"go.uber.org/fx"
 	"google.golang.org/grpc"
+
+	"github.com/aupv9/common-go/config"
+	"github.com/aupv9/common-go/tlsconfig"
 )
 
 // Module cung cấp *Server và *grpc.Server, chạy server theo lifecycle. Service

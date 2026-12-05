@@ -3,8 +3,9 @@ package logger
 import (
 	"log/slog"
 
-	"github.com/aupv9/common-go/config"
 	"go.uber.org/fx"
+
+	"github.com/aupv9/common-go/config"
 )
 
 // Module cung cấp *slog.Logger và *LevelControl dựng từ *config.AppConfig, đặt

@@ -5,10 +5,11 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/aupv9/common-go/transport/eventbus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/aupv9/common-go/transport/eventbus"
 )
 
 func TestTracePropagationRoundTrip(t *testing.T) {

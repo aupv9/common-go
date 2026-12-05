@@ -3,8 +3,9 @@ package grpcserver
 import (
 	"time"
 
-	"github.com/aupv9/common-go/tlsconfig"
 	"google.golang.org/grpc"
+
+	"github.com/aupv9/common-go/tlsconfig"
 )
 
 type options struct {

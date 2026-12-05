@@ -17,12 +17,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/aupv9/common-go/transport/eventbus"
 	"github.com/aupv9/common-go/transport/eventbus/outbox"
 	"github.com/aupv9/common-go/transport/eventbus/outbox/outboxtest"
 	"github.com/aupv9/common-go/transport/eventbus/outbox/postgres"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // newTestPool tạo schema tạm, trả pool có search_path trỏ vào nó (đã chạy

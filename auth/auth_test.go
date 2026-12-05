@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aupv9/common-go/auth"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/aupv9/common-go/auth"
 )
 
 const testSecret = "test-secret-please-change"

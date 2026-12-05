@@ -5,8 +5,9 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/aupv9/common-go/logger"
 	"github.com/gin-gonic/gin"
+
+	"github.com/aupv9/common-go/logger"
 )
 
 // sensitiveQueryKeys là các query param sẽ bị che giá trị khi log access (tránh

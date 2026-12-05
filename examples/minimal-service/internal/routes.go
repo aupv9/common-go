@@ -2,8 +2,9 @@
 package internal
 
 import (
-	"github.com/aupv9/common-go/examples/minimal-service/internal/handler"
 	"github.com/gin-gonic/gin"
+
+	"github.com/aupv9/common-go/examples/minimal-service/internal/handler"
 )
 
 // Register gắn route nghiệp vụ vào engine. Health endpoint (/healthz, /readyz,

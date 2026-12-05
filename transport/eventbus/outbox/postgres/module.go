@@ -1,9 +1,10 @@
 package postgres
 
 import (
-	"github.com/aupv9/common-go/transport/eventbus/outbox"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/fx"
+
+	"github.com/aupv9/common-go/transport/eventbus/outbox"
 )
 
 // Module cấp outbox.Store PostgreSQL dựng từ *pgxpool.Pool có sẵn trong graph

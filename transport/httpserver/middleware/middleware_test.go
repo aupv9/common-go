@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aupv9/common-go/logger"
 	"github.com/gin-gonic/gin"
+
+	"github.com/aupv9/common-go/logger"
 )
 
 func newEngine(mw ...gin.HandlerFunc) *gin.Engine {

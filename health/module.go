@@ -1,8 +1,9 @@
 package health
 
 import (
-	"github.com/aupv9/common-go/config"
 	"go.uber.org/fx"
+
+	"github.com/aupv9/common-go/config"
 )
 
 // Module cung cấp *Registry dựng từ *config.AppConfig. Đăng ký handler vào HTTP

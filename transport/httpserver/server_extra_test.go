@@ -17,9 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/aupv9/common-go/tlsconfig"
 	"github.com/aupv9/common-go/transport/httpserver"
-	"github.com/gin-gonic/gin"
 )
 
 func freePort(t *testing.T) int {

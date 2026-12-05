@@ -15,6 +15,9 @@ package foundation
 import (
 	"log/slog"
 
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxevent"
+
 	"github.com/aupv9/common-go/auth"
 	"github.com/aupv9/common-go/cache"
 	"github.com/aupv9/common-go/client/httpclient"
@@ -28,8 +31,6 @@ import (
 	outboxpg "github.com/aupv9/common-go/transport/eventbus/outbox/postgres"
 	"github.com/aupv9/common-go/transport/grpcserver"
 	"github.com/aupv9/common-go/transport/httpserver"
-	"go.uber.org/fx"
-	"go.uber.org/fx/fxevent"
 )
 
 // Core trả nền tảng tối thiểu: config + logger + observability + health, đồng

@@ -14,10 +14,11 @@
 package main
 
 import (
+	"go.uber.org/fx"
+
 	"github.com/aupv9/common-go/examples/minimal-service/internal"
 	"github.com/aupv9/common-go/examples/minimal-service/internal/handler"
 	"github.com/aupv9/common-go/foundation"
-	"go.uber.org/fx"
 )
 
 func main() {

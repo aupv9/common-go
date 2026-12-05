@@ -3,9 +3,10 @@ package httpserver
 import (
 	"errors"
 
-	apperrors "github.com/aupv9/common-go/errors"
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+
+	apperrors "github.com/aupv9/common-go/errors"
 )
 
 // validate là validator dùng chung (thread-safe, cache reflection).

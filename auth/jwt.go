@@ -7,8 +7,9 @@ import (
 	"strings"
 	"time"
 
-	apperrors "github.com/aupv9/common-go/errors"
 	"github.com/golang-jwt/jwt/v5"
+
+	apperrors "github.com/aupv9/common-go/errors"
 )
 
 // JWTConfig cấu hình JWTVerifier.

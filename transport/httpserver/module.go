@@ -5,14 +5,15 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel/trace"
+	"go.uber.org/fx"
+
 	"github.com/aupv9/common-go/config"
 	"github.com/aupv9/common-go/health"
 	"github.com/aupv9/common-go/logger"
 	"github.com/aupv9/common-go/response"
 	"github.com/aupv9/common-go/tlsconfig"
-	"github.com/gin-gonic/gin"
-	"go.opentelemetry.io/otel/trace"
-	"go.uber.org/fx"
 )
 
 // Module trả fx.Option cung cấp *Server và *gin.Engine, tự gắn health endpoint,

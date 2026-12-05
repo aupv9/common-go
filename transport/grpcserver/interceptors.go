@@ -6,11 +6,12 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/aupv9/common-go/logger"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+
+	"github.com/aupv9/common-go/logger"
 )
 
 // metadataRequestID là khoá metadata mang request id (đồng bộ với HTTP header).
@@ -130,10 +131,10 @@ func logRPC(ctx context.Context, method string, err error, latency time.Duration
 		slog.String("grpc_code", code.String()),
 		slog.Duration("latency", latency),
 	}
-	switch {
-	case code == codes.OK:
+	switch code {
+	case codes.OK:
 		log.LogAttrs(ctx, slog.LevelInfo, "grpc request", attrs...)
-	case code == codes.Internal || code == codes.Unknown || code == codes.DataLoss:
+	case codes.Internal, codes.Unknown, codes.DataLoss:
 		attrs = append(attrs, slog.String("error", errString(err)))
 		log.LogAttrs(ctx, slog.LevelError, "grpc request", attrs...)
 	default:

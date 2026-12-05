@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"go.uber.org/fx"
+
 	"github.com/aupv9/common-go/config"
 	"github.com/aupv9/common-go/health"
 	"github.com/aupv9/common-go/logger"
 	"github.com/aupv9/common-go/transport/httpserver"
-	"github.com/gin-gonic/gin"
-	"go.uber.org/fx"
 )
 
 // startModule dựng httpserver.Module qua fx với cổng động (cfg có thể chỉnh qua

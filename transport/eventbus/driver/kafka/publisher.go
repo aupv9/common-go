@@ -6,10 +6,11 @@ package kafka
 import (
 	"context"
 
-	"github.com/aupv9/common-go/transport/eventbus"
 	kafkago "github.com/segmentio/kafka-go"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/aupv9/common-go/transport/eventbus"
 )
 
 // tracerName là instrumentation scope cho span của driver.

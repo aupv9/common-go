@@ -4,8 +4,9 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/aupv9/common-go/transport/eventbus"
 	"go.uber.org/fx"
+
+	"github.com/aupv9/common-go/transport/eventbus"
 )
 
 // Module cung cấp *Relay (dựng từ Store + eventbus.Publisher có sẵn trong graph)

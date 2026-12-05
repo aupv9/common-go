@@ -4,9 +4,10 @@ import (
 	"context"
 	"log/slog"
 
+	"go.uber.org/fx"
+
 	"github.com/aupv9/common-go/config"
 	"github.com/aupv9/common-go/transport/eventbus"
-	"go.uber.org/fx"
 )
 
 // Module cung cấp eventbus.Publisher + eventbus.Subscriber (driver Kafka) dựng

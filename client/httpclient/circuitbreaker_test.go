@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aupv9/common-go/client/httpclient"
 	"github.com/sony/gobreaker/v2"
+
+	"github.com/aupv9/common-go/client/httpclient"
 )
 
 func TestCircuitBreakerOpens(t *testing.T) {

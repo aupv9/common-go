@@ -17,8 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aupv9/common-go/auth"
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/aupv9/common-go/auth"
 )
 
 // keySet là JWKS endpoint giả lập: đổi được bộ key hoặc ép lỗi lúc chạy, đếm
@@ -65,8 +66,8 @@ func b64(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
 func rsaJWK(key *rsa.PrivateKey, kid string) map[string]string {
 	return map[string]string{
 		"kty": "RSA", "kid": kid,
-		"n": b64(key.PublicKey.N.Bytes()),
-		"e": b64(big.NewInt(int64(key.PublicKey.E)).Bytes()),
+		"n": b64(key.N.Bytes()),
+		"e": b64(big.NewInt(int64(key.E)).Bytes()),
 	}
 }
 

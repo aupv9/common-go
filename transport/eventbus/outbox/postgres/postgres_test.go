@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/aupv9/common-go/transport/eventbus/outbox"
 	"github.com/aupv9/common-go/transport/eventbus/outbox/postgres"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type fakeExecer struct {

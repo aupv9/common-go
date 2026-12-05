@@ -3,9 +3,10 @@ package httpserver
 import (
 	"time"
 
+	"github.com/gin-gonic/gin"
+
 	"github.com/aupv9/common-go/tlsconfig"
 	"github.com/aupv9/common-go/transport/httpserver/middleware"
-	"github.com/gin-gonic/gin"
 )
 
 // options gom cấu hình runtime của Server.

@@ -3,9 +3,10 @@ package auth
 import (
 	"context"
 
-	apperrors "github.com/aupv9/common-go/errors"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
+
+	apperrors "github.com/aupv9/common-go/errors"
 )
 
 // metadataAuthorization là khoá metadata mang token (gRPC lowercase).

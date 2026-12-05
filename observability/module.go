@@ -5,10 +5,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/aupv9/common-go/config"
-	"github.com/aupv9/common-go/logger"
 	"go.opentelemetry.io/otel/trace"
 	"go.uber.org/fx"
+
+	"github.com/aupv9/common-go/config"
+	"github.com/aupv9/common-go/logger"
 )
 
 // Module cung cấp *Provider dựng từ *config.AppConfig, đăng ký bơm trace_id/

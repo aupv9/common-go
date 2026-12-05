@@ -4,10 +4,11 @@ import (
 	"context"
 	"testing"
 
-	"github.com/aupv9/common-go/observability"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
+
+	"github.com/aupv9/common-go/observability"
 )
 
 func TestNewDisabledIsNoop(t *testing.T) {

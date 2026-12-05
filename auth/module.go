@@ -1,8 +1,9 @@
 package auth
 
 import (
-	"github.com/aupv9/common-go/config"
 	"go.uber.org/fx"
+
+	"github.com/aupv9/common-go/config"
 )
 
 // Module cung cấp một Verifier (JWT) dựng từ *config.AppConfig. Việc gắn

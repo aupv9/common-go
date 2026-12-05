@@ -5,10 +5,11 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/aupv9/common-go/config"
-	"github.com/aupv9/common-go/health"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/fx"
+
+	"github.com/aupv9/common-go/config"
+	"github.com/aupv9/common-go/health"
 )
 
 // Module cung cấp *pgxpool.Pool dựng từ *config.AppConfig:
