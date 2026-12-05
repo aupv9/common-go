@@ -1,8 +1,15 @@
 package kafka
 
 import (
+	"errors"
+	"io"
+	"strings"
 	"testing"
 	"time"
+
+	kafkago "github.com/segmentio/kafka-go"
+
+	"github.com/aupv9/common-go/transport/eventbus"
 )
 
 func TestDefaultConfig(t *testing.T) {
@@ -53,5 +60,41 @@ func TestHeaderConversionEmpty(t *testing.T) {
 	}
 	if fromKafkaHeaders(nil) != nil {
 		t.Error("fromKafkaHeaders(nil) should be nil")
+	}
+}
+
+// TestClassifyWriteError: lỗi gắn với chính message (quá lớn, topic không hợp
+// lệ) được bọc eventbus.ErrPermanent; lỗi tạm thời giữ nguyên.
+func TestClassifyWriteError(t *testing.T) {
+	tests := []struct {
+		name      string
+		err       error
+		permanent bool
+	}{
+		{name: "nil", err: nil},
+		{name: "broker-side size limit", err: kafkago.WriteErrors{kafkago.MessageSizeTooLarge}, permanent: true},
+		{name: "client-side size limit", err: kafkago.WriteErrors{kafkago.MessageTooLargeError{}}, permanent: true},
+		{name: "invalid topic", err: kafkago.InvalidTopic, permanent: true},
+		{name: "leader not available", err: kafkago.WriteErrors{kafkago.LeaderNotAvailable}},
+		{name: "authorization (may be fixed by ACL)", err: kafkago.TopicAuthorizationFailed},
+		{name: "network", err: io.ErrUnexpectedEOF},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := classifyWriteError(tt.err)
+			if tt.err == nil {
+				if got != nil {
+					t.Fatalf("classifyWriteError(nil) = %v", got)
+				}
+				return
+			}
+			if errors.Is(got, eventbus.ErrPermanent) != tt.permanent {
+				t.Errorf("permanent = %v, want %v (err %v)", !tt.permanent, tt.permanent, got)
+			}
+			// Lỗi gốc vẫn còn trong chuỗi lỗi sau khi bọc.
+			if !strings.Contains(got.Error(), tt.err.Error()) {
+				t.Errorf("original error lost: %v", got)
+			}
+		})
 	}
 }

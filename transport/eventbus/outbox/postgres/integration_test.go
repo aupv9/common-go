@@ -26,9 +26,19 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus/outbox/postgres"
 )
 
-// newTestPool tạo schema tạm, trả pool có search_path trỏ vào nó (đã chạy
-// postgres.Schema). Schema bị DROP khi test kết thúc.
+// newTestPool tạo schema tạm đã chạy postgres.Schema.
 func newTestPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := newEmptyPool(t)
+	if _, err := pool.Exec(context.Background(), postgres.Schema); err != nil {
+		t.Fatalf("schema: %v", err)
+	}
+	return pool
+}
+
+// newEmptyPool tạo schema tạm (chưa có bảng), trả pool có search_path trỏ vào
+// nó. Schema bị DROP khi test kết thúc.
+func newEmptyPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("TEST_POSTGRES_DSN")
 	if dsn == "" {
@@ -60,10 +70,6 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 		t.Fatalf("pool: %v", err)
 	}
 	t.Cleanup(pool.Close) // chạy trước khi DROP SCHEMA (LIFO)
-
-	if _, err := pool.Exec(ctx, postgres.Schema); err != nil {
-		t.Fatalf("schema: %v", err)
-	}
 	return pool
 }
 

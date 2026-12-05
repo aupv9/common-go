@@ -15,7 +15,17 @@
 //	})
 package eventbus
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+// ErrPermanent đánh dấu lỗi publish mà gửi lại y nguyên vẫn lỗi vì nguyên nhân
+// nằm ở chính message (vd vượt kích thước tối đa, tên topic không hợp lệ). Driver
+// bọc lỗi như vậy bằng ErrPermanent để caller kiểm bằng errors.Is và cách ly
+// message (vd outbox relay) thay vì thử lại mãi. Lỗi tạm thời (broker sập, mất
+// kết nối) KHÔNG bọc ErrPermanent.
+var ErrPermanent = errors.New("eventbus: permanent publish error")
 
 // Message là một đơn vị message/event. Key dùng để partition (cùng key → cùng
 // partition, giữ thứ tự). Headers mang metadata (gồm trace context tự bơm).
@@ -31,7 +41,8 @@ type Handler func(ctx context.Context, msg Message) error
 
 // Publisher phát message tới một topic.
 type Publisher interface {
-	// Publish gửi msg tới topic. Tự inject trace context vào headers.
+	// Publish gửi msg tới topic. Tự inject trace context vào headers. Lỗi do
+	// chính message (thử lại vô ích) được bọc ErrPermanent.
 	Publish(ctx context.Context, topic string, msg Message) error
 	// Close giải phóng tài nguyên (flush buffer, đóng connection).
 	Close() error

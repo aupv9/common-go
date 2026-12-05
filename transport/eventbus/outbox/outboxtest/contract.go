@@ -123,6 +123,81 @@ func RunStoreContract(t *testing.T, newHarness func(t *testing.T) Harness) {
 		}
 	})
 
+	t.Run("QuarantineSkipsMessageAndContinues", func(t *testing.T) {
+		h := newHarness(t)
+		h.Save(t, rec("t1"), rec("t2"), rec("t3"))
+
+		got, n, err := process(ctx, h.Store, 10, func(m outbox.Message) error {
+			if m.Topic == "t2" {
+				return outbox.Quarantine(errors.New("message too large"))
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("quarantine error must not be returned, got %v", err)
+		}
+		if n != 2 || topics(got) != "t1,t2,t3" {
+			t.Fatalf("handled %q (marked %d), want t1,t2,t3 with t1,t3 marked", topics(got), n)
+		}
+		got, n, err = process(ctx, h.Store, 10, nil)
+		if err != nil || n != 0 || len(got) != 0 {
+			t.Fatalf("quarantined message redelivered: %q (marked %d, err %v)", topics(got), n, err)
+		}
+	})
+
+	t.Run("CountsFailedAttempts", func(t *testing.T) {
+		h := newHarness(t)
+		h.Save(t, rec("t1"))
+		errBroker := errors.New("broker down")
+
+		for want := 0; want < 2; want++ {
+			got, _, err := process(ctx, h.Store, 10, func(outbox.Message) error { return errBroker })
+			if !errors.Is(err, errBroker) || len(got) != 1 || got[0].Attempts != want {
+				t.Fatalf("round %d: delivered %+v (err %v), want t1 with Attempts=%d", want, got, err, want)
+			}
+		}
+		got, n, err := process(ctx, h.Store, 10, nil)
+		if err != nil || n != 1 || got[0].Attempts != 2 {
+			t.Fatalf("final delivery %+v (marked %d, err %v), want Attempts=2", got, n, err)
+		}
+	})
+
+	t.Run("PurgesOnlyOldPublished", func(t *testing.T) {
+		h := newHarness(t)
+		p, ok := h.Store.(outbox.Purger)
+		if !ok {
+			t.Skip("store does not implement outbox.Purger")
+		}
+		h.Save(t, rec("published"), rec("quarantined"), rec("pending"), rec("p2"), rec("p3"))
+		_, _, _ = process(ctx, h.Store, 10, func(m outbox.Message) error {
+			switch m.Topic {
+			case "quarantined":
+				return outbox.Quarantine(errors.New("bad"))
+			case "pending":
+				return errors.New("broker down")
+			}
+			return nil
+		})
+		// published đã publish; quarantined bị cách ly; pending (và p2, p3 sau nó) chưa.
+		if n, err := p.PurgePublished(ctx, time.Now().Add(-time.Hour), 10); err != nil || n != 0 {
+			t.Fatalf("purge of recent messages = %d, %v; want 0", n, err)
+		}
+		if n, err := p.PurgePublished(ctx, time.Now().Add(time.Hour), 10); err != nil || n != 1 {
+			t.Fatalf("purge = %d, %v; want 1 (only the published message)", n, err)
+		}
+
+		got, n, err := process(ctx, h.Store, 10, nil)
+		if err != nil || n != 3 || topics(got) != "pending,p2,p3" {
+			t.Fatalf("after purge delivered %q (marked %d, err %v), want pending,p2,p3", topics(got), n, err)
+		}
+		if n, err := p.PurgePublished(ctx, time.Now().Add(time.Hour), 2); err != nil || n != 2 {
+			t.Fatalf("purge with limit 2 = %d, %v; want 2", n, err)
+		}
+		if n, err := p.PurgePublished(ctx, time.Now().Add(time.Hour), 10); err != nil || n != 1 {
+			t.Fatalf("purge of the rest = %d, %v; want 1", n, err)
+		}
+	})
+
 	t.Run("ConcurrentCallersNeverShareAMessage", func(t *testing.T) {
 		h := newHarness(t)
 		const total, workers, limit = 40, 4, 5

@@ -73,6 +73,7 @@
 - [x] Eventbus concurrency (N reader/partition song song)
 - [x] Distributed lock có fencing token + `Refresh`/`Watchdog`
 - [x] Transactional outbox (publish atomic với DB tx)
+- [x] Outbox: message độc (lỗi `eventbus.ErrPermanent`) bị cách ly thay vì chặn hàng đợi, `Requeue` để gửi lại; dọn message đã publish sau 7 ngày; một relay tại một thời điểm (advisory lock) để giữ thứ tự khi nhiều replica
 
 ## 6. Error handling & API contract
 - [x] Error model thống nhất (`AppError`: Kind/Code/Message) map sang cả HTTP & gRPC
@@ -114,5 +115,5 @@
 - [ ] Kafka managed/production: cấu hình `eventbus.tls.*` và `eventbus.sasl.*` (mật khẩu qua `file:`)
 - [ ] Cấu hình secret qua `file:` ref / secret manager (không hardcode)
 - [ ] Bật rate limit / body limit / security headers / CORS theo nhu cầu endpoint
-- [ ] Nếu dùng outbox: thêm `postgres.Schema` (`transport/eventbus/outbox/postgres`) vào migration; consumer phải **idempotent**
+- [ ] Nếu dùng outbox: thêm `postgres.Schema` (`transport/eventbus/outbox/postgres`) vào migration (chạy lại dưới dạng migration mới mỗi khi nâng cấp lib — schema idempotent); consumer phải **idempotent**; theo dõi message bị cách ly (`failed_at IS NOT NULL`)
 - [ ] Set readiness/liveness probe k8s trỏ `/readyz` `/healthz`
