@@ -36,6 +36,18 @@ func (s AuthSection) LogValue() slog.Value {
 	)
 }
 
+// LogValue che mật khẩu SASL.
+func (s EventBusSection) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.Any("brokers", s.Brokers),
+		slog.String("group_id", s.GroupID),
+		slog.Bool("tls", s.TLS.Enabled),
+		slog.String("sasl_mechanism", s.SASL.Mechanism),
+		slog.String("sasl_username", s.SASL.Username),
+		slog.String("sasl_password", maskIf(s.SASL.Password)),
+	)
+}
+
 // LogValue che Password.
 func (s CacheSection) LogValue() slog.Value {
 	return slog.GroupValue(

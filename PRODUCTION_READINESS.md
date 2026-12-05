@@ -23,7 +23,7 @@
 |---|---|---|
 | Tầng chặn request (transport) | httpserver 74% · middleware 88% · grpcserver 71% | ✅ ≥70% |
 | Logic thuần | errors 70% · httpclient 78% · tlsconfig 79% · health 88% · logger 69% | ✅ tốt |
-| Infra-coupled | database 26% · cache 17% · observability 24% · kafka 59% · outbox 95% (lõi; store Postgres phủ bằng integration + contract) | 🟡 phần wiring cần DB/Redis/Kafka → phủ bằng test gated `integration` |
+| Infra-coupled | database 26% · cache 17% · observability 24% · kafka 88% · outbox 95% (lõi; store Postgres phủ bằng integration + contract) | 🟡 phần wiring cần DB/Redis/Kafka → phủ bằng test gated `integration` |
 
 ---
 
@@ -44,6 +44,7 @@
 
 ## 3. Bảo mật (Security)
 - [x] TLS/mTLS cho HTTP và gRPC (`tlsconfig`, MinVersion 1.2)
+- [x] Kafka: TLS/mTLS (`tlsconfig.ClientConfig`) + SASL PLAIN/SCRAM-SHA-256/512 (mật khẩu `file:`, che khi log); cơ chế tuỳ biến (vd MSK IAM) qua `Config.SASL`
 - [x] Xác thực JWT (HMAC/RSA) + JWKS (RSA/RSA-PSS/EC/Ed25519) với xoay và thu hồi key (`KeyTTL`), bắt buộc `exp`, leeway, nhiều audience — HTTP middleware + gRPC interceptor + scopes
 - [x] Secret nạp từ file (`file:` ref, hợp Docker/K8s secret)
 - [x] Redaction secret khi log (`slog.LogValuer` cho DB/Auth/Cache section)
@@ -67,6 +68,8 @@
 - [x] Rate limit: in-memory (per-IP) + **phân tán qua Redis** (`cache.RedisLimiter`), fail-open mặc định
 - [x] Health: `/healthz` (liveness) + `/readyz` (readiness, checker chạy **song song**)
 - [x] Eventbus: at-least-once, retry inline HOẶC async retry-topic (không chặn partition), DLQ
+- [x] Eventbus: handler panic → retry/DLQ (không sập process); lỗi fetch tự thử lại có backoff; đẩy DLQ lỗi → chặn partition và thử lại (không mất message); checker `eventbus` trong `/readyz`
+- [x] Publish đồng bộ ~10ms (BatchTimeout 10ms thay vì 1s mặc định của kafka-go)
 - [x] Eventbus concurrency (N reader/partition song song)
 - [x] Distributed lock có fencing token + `Refresh`/`Watchdog`
 - [x] Transactional outbox (publish atomic với DB tx)
@@ -108,6 +111,7 @@
 - [ ] Muốn dùng `/admin/*` (log level runtime) → bật bằng `WithAdminGuard` (auth/IP allowlist); mặc định đã tắt
 - [ ] Đứng sau LB/ingress/mesh → khai báo `server.trusted_proxies` (CIDR của proxy), nếu không mọi request mang IP của proxy
 - [ ] Đặt `APP_OTEL__ENABLED=true` + endpoint collector ở prod
+- [ ] Kafka managed/production: cấu hình `eventbus.tls.*` và `eventbus.sasl.*` (mật khẩu qua `file:`)
 - [ ] Cấu hình secret qua `file:` ref / secret manager (không hardcode)
 - [ ] Bật rate limit / body limit / security headers / CORS theo nhu cầu endpoint
 - [ ] Nếu dùng outbox: thêm `postgres.Schema` (`transport/eventbus/outbox/postgres`) vào migration; consumer phải **idempotent**

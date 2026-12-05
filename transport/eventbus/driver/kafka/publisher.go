@@ -25,15 +25,20 @@ type Publisher struct {
 
 // NewPublisher tạo Publisher. Balancer Hash để cùng Key → cùng partition (giữ
 // thứ tự theo key). Topic set per-message nên một writer phục vụ mọi topic.
+// BatchTimeout mặc định 10ms (thay vì 1s của kafka-go) để Publish đồng bộ không
+// phải chờ gom batch; TLS/SASL đi qua Transport.
 func NewPublisher(cfg Config) *Publisher {
 	return &Publisher{
 		cfg: cfg,
 		writer: &kafkago.Writer{
 			Addr:                   kafkago.TCP(cfg.Brokers...),
 			Balancer:               &kafkago.Hash{},
+			BatchTimeout:           cfg.batchTimeout(),
+			ReadTimeout:            cfg.ReadTimeout,
 			WriteTimeout:           cfg.WriteTimeout,
 			RequiredAcks:           kafkago.RequireAll,
 			AllowAutoTopicCreation: true,
+			Transport:              cfg.transport(),
 		},
 		tracer: otel.Tracer(tracerName),
 	}
