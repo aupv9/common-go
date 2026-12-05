@@ -85,6 +85,9 @@ func configFromApp(cfg *config.AppConfig) (Config, error) {
 	if e.RetrySuffix != "" {
 		kc.RetrySuffix = e.RetrySuffix
 	}
+	if e.AsyncRetryDelay > 0 {
+		kc.AsyncRetryDelay = e.AsyncRetryDelay
+	}
 	if e.DialTimeout > 0 {
 		kc.DialTimeout = e.DialTimeout
 	}

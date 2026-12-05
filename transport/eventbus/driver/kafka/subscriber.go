@@ -59,10 +59,21 @@ type Subscriber struct {
 	readers []messageReader
 	states  []*readerState
 	wg      sync.WaitGroup
+
+	// done đóng khi Close: ngắt mọi lượt chờ (backoff, chờ tới hạn retry) để Close
+	// không bị giữ lại dù ctx truyền vào Subscribe không bao giờ huỷ.
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
-// retryCountHeader là header đếm số lần đã retry (cho AsyncRetry).
-const retryCountHeader = "x-retry-count"
+// Header dùng cho AsyncRetry.
+const (
+	// retryCountHeader đếm số lần đã retry.
+	retryCountHeader = "x-retry-count"
+	// retryNotBeforeHeader là thời điểm sớm nhất (Unix milli) message ở
+	// retry-topic được xử lý lại.
+	retryNotBeforeHeader = "x-retry-not-before"
+)
 
 // NewSubscriber tạo Subscriber. Tạo sẵn một Publisher khi cần DLQ hoặc AsyncRetry.
 func NewSubscriber(cfg Config, log *slog.Logger) *Subscriber {
@@ -80,6 +91,7 @@ func NewSubscriber(cfg Config, log *slog.Logger) *Subscriber {
 		errBackoffMax:   defaultErrBackoffMax,
 		unhealthyAfter:  defaultUnhealthyAfter,
 		unhealthyWindow: defaultUnhealthyWindow,
+		done:            make(chan struct{}),
 	}
 }
 
@@ -141,7 +153,7 @@ func (s *Subscriber) consume(ctx context.Context, r messageReader, st *readerSta
 			st.failed(err)
 			s.log.ErrorContext(ctx, "kafka fetch error; retrying",
 				slog.String("topic", topic), slog.Duration("backoff", backoff), slog.Any("error", err))
-			if !sleepCtx(ctx, backoff) {
+			if !s.sleep(ctx, backoff) {
 				return
 			}
 			backoff = s.nextBackoff(backoff)
@@ -154,14 +166,21 @@ func (s *Subscriber) consume(ctx context.Context, r messageReader, st *readerSta
 	}
 }
 
-// processMessage xử lý một message: extract trace, retry handler, đẩy
-// retry-topic/DLQ nếu fail, rồi commit. Tách hàm để defer span chạy đúng phạm vi
-// từng message.
+// processMessage xử lý một message: chờ tới hạn (message từ retry-topic),
+// extract trace, retry handler, đẩy retry-topic/DLQ nếu fail, rồi commit. Tách
+// hàm để defer span chạy đúng phạm vi từng message.
 func (s *Subscriber) processMessage(ctx context.Context, r messageReader, st *readerState, topic string, m kafkago.Message, h eventbus.Handler) {
 	ebMsg := eventbus.Message{
 		Key:     m.Key,
 		Value:   m.Value,
 		Headers: fromKafkaHeaders(m.Headers),
+	}
+
+	// Message từ retry-topic chưa tới hạn → chờ. Việc chờ chặn partition của
+	// retry-topic (không chặn topic gốc); message phía sau được đẩy sang sau nên
+	// cũng tới hạn sau. Shutdown trong lúc chờ → không commit, giao lại sau.
+	if d := s.retryWait(ebMsg, time.Now()); d > 0 && !s.sleep(ctx, d) {
+		return
 	}
 
 	msgCtx := eventbus.ExtractTrace(ctx, ebMsg)
@@ -181,9 +200,13 @@ func (s *Subscriber) processMessage(ctx context.Context, r messageReader, st *re
 		hErr = s.handleWithRetry(msgCtx, ebMsg, h)
 	}
 
-	if hErr != nil && !s.routeUntilDone(ctx, msgCtx, st, topic, ebMsg) {
-		// Đang shutdown: KHÔNG commit → message được giao lại sau restart/rebalance.
-		return
+	if hErr != nil {
+		// Đang shutdown: KHÔNG route, KHÔNG commit → message được giao lại sau
+		// restart/rebalance. Không route vì lỗi có thể chỉ do lượt retry bị ngắt
+		// giữa chừng — đẩy DLQ lúc này là bỏ message khi chưa thử đủ.
+		if s.stopped(ctx) || !s.routeUntilDone(ctx, msgCtx, st, topic, ebMsg) {
+			return
+		}
 	}
 
 	if err := r.CommitMessages(ctx, m); err != nil {
@@ -193,8 +216,8 @@ func (s *Subscriber) processMessage(ctx context.Context, r messageReader, st *re
 
 // routeUntilDone đẩy message lỗi sang retry-topic/DLQ, thử lại với backoff tới
 // khi thành công. Không được bỏ qua để đọc message kế tiếp: commit offset của
-// message sau sẽ vượt qua message này và làm mất nó. Trả false nếu ctx huỷ trước
-// khi đẩy được.
+// message sau sẽ vượt qua message này và làm mất nó. Trả false nếu ctx huỷ hoặc
+// Close được gọi trước khi đẩy được.
 func (s *Subscriber) routeUntilDone(ctx, msgCtx context.Context, st *readerState, topic string, msg eventbus.Message) bool {
 	backoff := s.errBackoffMin
 	for {
@@ -205,7 +228,7 @@ func (s *Subscriber) routeUntilDone(ctx, msgCtx context.Context, st *readerState
 		st.failed(err)
 		s.log.ErrorContext(msgCtx, "kafka retry/DLQ publish failed; retrying (partition blocked)",
 			slog.String("topic", topic), slog.Duration("backoff", backoff), slog.Any("error", err))
-		if !sleepCtx(ctx, backoff) {
+		if !s.sleep(ctx, backoff) {
 			return false
 		}
 		backoff = s.nextBackoff(backoff)
@@ -213,7 +236,8 @@ func (s *Subscriber) routeUntilDone(ctx, msgCtx context.Context, st *readerState
 }
 
 // routeFailed quyết định nơi đẩy message thất bại:
-//   - AsyncRetry & chưa vượt RetryMax → retry-topic (tăng x-retry-count);
+//   - AsyncRetry & chưa vượt RetryMax → retry-topic (tăng x-retry-count, đặt
+//     x-retry-not-before = bây giờ + AsyncRetryDelay);
 //   - ngược lại → DLQ (nếu bật), hoặc drop (log) nếu DLQ tắt.
 //
 // Trả lỗi nếu việc publish thất bại. Trả nil khi đã route xong hoặc chủ động drop.
@@ -224,12 +248,15 @@ func (s *Subscriber) routeFailed(ctx context.Context, topic string, msg eventbus
 			next := msg
 			next.Headers = cloneHeaders(msg.Headers)
 			setRetryCount(&next, count+1)
+			delay := s.cfg.asyncRetryDelay()
+			next.Headers[retryNotBeforeHeader] = strconv.FormatInt(time.Now().Add(delay).UnixMilli(), 10)
 			rt := s.cfg.retryTopic(topic)
 			if err := s.pub.Publish(ctx, rt, next); err != nil {
 				return err
 			}
 			s.log.WarnContext(ctx, "message sent to retry-topic",
-				slog.String("topic", topic), slog.String("retry_topic", rt), slog.Int("attempt", count+1))
+				slog.String("topic", topic), slog.String("retry_topic", rt),
+				slog.Int("attempt", count+1), slog.Duration("delay", delay))
 			return nil
 		}
 		// vượt RetryMax → rơi xuống DLQ bên dưới.
@@ -255,6 +282,29 @@ func retryCount(msg eventbus.Message) int {
 	}
 	n, _ := strconv.Atoi(msg.Headers[retryCountHeader])
 	return n
+}
+
+// retryWait trả thời gian còn phải chờ trước khi xử lý msg theo header
+// x-retry-not-before: 0 nếu không có header, header không hợp lệ, hoặc đã tới
+// hạn. Chặn trên bởi AsyncRetryDelay để header sai (đồng hồ lệch giữa các pod,
+// sai đơn vị) không giữ partition quá lâu.
+func (s *Subscriber) retryWait(msg eventbus.Message, now time.Time) time.Duration {
+	v, ok := msg.Headers[retryNotBeforeHeader]
+	if !ok {
+		return 0
+	}
+	ms, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return 0
+	}
+	d := time.UnixMilli(ms).Sub(now)
+	if limit := s.cfg.asyncRetryDelay(); d > limit {
+		d = limit
+	}
+	if d < 0 {
+		return 0
+	}
+	return d
 }
 
 // setRetryCount ghi header x-retry-count.
@@ -285,7 +335,7 @@ func (s *Subscriber) handleWithRetry(ctx context.Context, msg eventbus.Message, 
 		if attempt == s.cfg.RetryMax {
 			break
 		}
-		if !sleepCtx(ctx, s.cfg.RetryBackoff) {
+		if !s.sleep(ctx, s.cfg.RetryBackoff) {
 			return err
 		}
 	}
@@ -330,8 +380,15 @@ func (s *Subscriber) consumerHealth() error {
 	return nil
 }
 
-// Close dừng mọi reader, chờ goroutine kết thúc và đóng DLQ publisher.
+// Close dừng mọi reader, ngắt các lượt chờ, chờ goroutine kết thúc và đóng DLQ
+// publisher. Handler đang chạy được chạy xong; message đang chờ tới hạn retry
+// hoặc đang thử đẩy retry-topic/DLQ thì không commit (giao lại sau restart).
 func (s *Subscriber) Close() error {
+	s.closeOnce.Do(func() {
+		if s.done != nil {
+			close(s.done)
+		}
+	})
 	s.mu.Lock()
 	readers := s.readers
 	s.readers = nil
@@ -389,15 +446,33 @@ func (st *readerState) unhealthy(now time.Time, after int, window time.Duration)
 	return nil
 }
 
-// sleepCtx chờ d hoặc tới khi ctx huỷ; trả false nếu ctx huỷ trước.
-func sleepCtx(ctx context.Context, d time.Duration) bool {
+// stopped báo ctx đã huỷ hoặc Close đã được gọi.
+func (s *Subscriber) stopped(ctx context.Context) bool {
+	if ctx.Err() != nil {
+		return true
+	}
+	select {
+	case <-s.done:
+		return true
+	default:
+		return false
+	}
+}
+
+// sleep chờ d; trả false nếu ctx huỷ hoặc Close được gọi trước khi hết d.
+func (s *Subscriber) sleep(ctx context.Context, d time.Duration) bool {
+	if s.stopped(ctx) {
+		return false
+	}
 	if d <= 0 {
-		return ctx.Err() == nil
+		return true
 	}
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-ctx.Done():
+		return false
+	case <-s.done:
 		return false
 	case <-t.C:
 		return true

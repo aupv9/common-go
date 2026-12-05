@@ -69,7 +69,7 @@
 - [x] httpclient: retry (idempotent + backoff + jitter + Retry-After), circuit breaker, per-attempt timeout
 - [x] Rate limit: in-memory (per-IP) + **phân tán qua Redis** (`cache.RedisLimiter`), fail-open mặc định
 - [x] Health: `/healthz` (liveness) + `/readyz` (readiness, checker chạy **song song**); gRPC health (`grpc.health.v1`) dùng chung readiness với `/readyz`
-- [x] Eventbus: at-least-once, retry inline HOẶC async retry-topic (không chặn partition), DLQ
+- [x] Eventbus: at-least-once, retry inline HOẶC async retry-topic (không chặn partition topic gốc, mỗi lần xử lý lại cách nhau `async_retry_delay`), DLQ; `Close` ngắt mọi lượt chờ
 - [x] Eventbus: handler panic → retry/DLQ (không sập process); lỗi fetch tự thử lại có backoff; đẩy DLQ lỗi → chặn partition và thử lại (không mất message); checker `eventbus` trong `/readyz`
 - [x] Publish đồng bộ ~10ms (BatchTimeout 10ms thay vì 1s mặc định của kafka-go)
 - [x] Eventbus concurrency (N reader/partition song song)
@@ -115,6 +115,7 @@
 - [ ] Đứng sau LB/ingress/mesh → khai báo `server.trusted_proxies` (CIDR của proxy), nếu không mọi request mang IP của proxy
 - [ ] Đặt `APP_OTEL__ENABLED=true` + endpoint collector ở prod
 - [ ] Kafka managed/production: cấu hình `eventbus.tls.*` và `eventbus.sasl.*` (mật khẩu qua `file:`)
+- [ ] Bật `eventbus.async_retry` → phải `Subscribe` cả topic `<topic>.retry` với cùng handler (nếu không, message lỗi nằm mãi ở retry-topic); chỉnh `async_retry_delay` × `retry_max` theo thời gian sự cố muốn chịu được
 - [ ] Cấu hình secret qua `file:` ref / secret manager (không hardcode)
 - [ ] Bật rate limit / body limit / security headers / CORS theo nhu cầu endpoint
 - [ ] Nếu dùng outbox: thêm `postgres.Schema` (`transport/eventbus/outbox/postgres`) vào migration (chạy lại dưới dạng migration mới mỗi khi nâng cấp lib — schema idempotent); consumer phải **idempotent**; theo dõi message bị cách ly (`failed_at IS NOT NULL`)

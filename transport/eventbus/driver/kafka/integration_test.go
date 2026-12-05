@@ -162,6 +162,74 @@ func TestConsumerPanicGoesToDLQ(t *testing.T) {
 	}
 }
 
+// TestAsyncRetryWaitsBetweenAttempts: với broker thật, message lỗi đi qua
+// retry-topic và mỗi lần xử lý lại cách lần trước ít nhất AsyncRetryDelay; lần
+// thứ ba thành công nên không vào DLQ.
+func TestAsyncRetryWaitsBetweenAttempts(t *testing.T) {
+	brokers := testBrokers(t)
+	topic := uniqueName("payments")
+	createTopics(t, brokers[0], topic, topic+".retry", topic+".retry.DLQ")
+
+	const delay = time.Second
+	cfg := kafka.Config{Brokers: brokers, AsyncRetry: true, RetryMax: 3, AsyncRetryDelay: delay, DLQEnabled: true}
+	sub := kafka.NewSubscriber(cfg, discardLog())
+	defer sub.Close()
+
+	var mu sync.Mutex
+	var calls []time.Time
+	h := func(context.Context, eventbus.Message) error {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, time.Now())
+		if len(calls) < 3 {
+			return fmt.Errorf("attempt %d: downstream unavailable", len(calls))
+		}
+		return nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := sub.Subscribe(ctx, topic, uniqueName("group"), h); err != nil {
+		t.Fatal(err)
+	}
+	if err := sub.Subscribe(ctx, topic+".retry", uniqueName("group-retry"), h); err != nil {
+		t.Fatal(err)
+	}
+
+	pub := kafka.NewPublisher(cfg)
+	defer pub.Close()
+	if err := pub.Publish(ctx, topic, eventbus.Message{Key: []byte("p-1"), Value: []byte("v")}); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		mu.Lock()
+		n := len(calls)
+		mu.Unlock()
+		if n >= 3 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("handler called %d times, want 3", n)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	time.Sleep(2 * delay) // không có lần gọi thừa sau khi đã thành công
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(calls) != 3 {
+		t.Fatalf("handler called %d times, want 3", len(calls))
+	}
+	for i := 1; i < len(calls); i++ {
+		gap := calls[i].Sub(calls[i-1])
+		t.Logf("attempt %d ran %v after the previous one", i+1, gap)
+		if gap < delay-5*time.Millisecond {
+			t.Errorf("attempt %d ran %v after the previous one, want >= %v", i+1, gap, delay)
+		}
+	}
+}
+
 func TestCheckerAgainstBroker(t *testing.T) {
 	brokers := testBrokers(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

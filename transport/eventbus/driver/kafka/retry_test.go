@@ -61,7 +61,7 @@ func TestHandleWithRetryStopsOnCanceledContext(t *testing.T) {
 	}
 
 	_ = s.handleWithRetry(ctx, eventbus.Message{}, h)
-	// Lần đầu chạy, rồi sleepCtx thấy ctx huỷ → dừng. calls = 1.
+	// Lần đầu chạy, rồi sleep thấy ctx huỷ → dừng. calls = 1.
 	if calls != 1 {
 		t.Errorf("calls = %d, want 1 (stop on canceled ctx)", calls)
 	}
