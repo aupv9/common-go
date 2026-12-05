@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/aupv9/common-go/config"
 )
@@ -74,6 +75,27 @@ func TestEnvListIsCSV(t *testing.T) {
 	got := config.SplitList(cfg.Server.TrustedProxies)
 	if len(got) != 2 || got[0] != "10.0.0.0/8" || got[1] != "172.16.0.0/12" {
 		t.Errorf("trusted proxies = %q", got)
+	}
+}
+
+// TestEnvHealthAndCacheKeys: các key mới (drain, Redis ACL/TLS/Sentinel/cluster)
+// map đúng từ env.
+func TestEnvHealthAndCacheKeys(t *testing.T) {
+	t.Setenv("APP_CONFIG_FILE", "")
+	t.Setenv("APP_HEALTH__DRAIN_DELAY", "7s")
+	t.Setenv("APP_CACHE__USERNAME", "app")
+	t.Setenv("APP_CACHE__MASTER_NAME", "mymaster")
+	t.Setenv("APP_CACHE__SENTINEL_PASSWORD", "file:/run/secrets/sentinel")
+	t.Setenv("APP_CACHE__CLUSTER_MODE", "true")
+	t.Setenv("APP_CACHE__TLS__ENABLED", "true")
+	cfg, err := config.Load[config.AppConfig]()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	c := cfg.Cache
+	if cfg.Health.DrainDelay != 7*time.Second || c.Username != "app" || c.MasterName != "mymaster" ||
+		c.SentinelPassword != "file:/run/secrets/sentinel" || !c.ClusterMode || !c.TLS.Enabled {
+		t.Errorf("health = %+v, cache = %+v", cfg.Health, c)
 	}
 }
 

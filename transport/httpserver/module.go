@@ -113,8 +113,12 @@ func mountRoutes(s *Server, reg *health.Registry, lvl *logger.LevelControl, log 
 	}
 }
 
-// run gắn vòng đời server vào fx: OnStart serve trong goroutine, OnStop graceful.
-func run(lc fx.Lifecycle, s *Server, log *slog.Logger) {
+// run gắn vòng đời server vào fx: OnStart serve trong goroutine; OnStop drain
+// (readiness 503 rồi chờ health.drain_delay, xem health.Registry.Drain) rồi
+// graceful shutdown. Khi drain bắt đầu — dù do server này hay server khác trong
+// process (gRPC) — tắt keep-alive để client/LB mở kết nối mới tới pod khác.
+func run(lc fx.Lifecycle, s *Server, reg *health.Registry, log *slog.Logger) {
+	reg.OnDrain(func() { s.http.SetKeepAlivesEnabled(false) })
 	lc.Append(fx.Hook{
 		OnStart: func(_ context.Context) error {
 			// Bind đồng bộ: lỗi cổng → fail startup ngay (không bị nuốt).
@@ -130,6 +134,9 @@ func run(lc fx.Lifecycle, s *Server, log *slog.Logger) {
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
+			if err := reg.Drain(ctx); err != nil {
+				log.Warn("http server drain interrupted", slog.Any("error", err))
+			}
 			return s.Shutdown(ctx)
 		},
 	})

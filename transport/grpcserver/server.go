@@ -20,9 +20,11 @@ import (
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/health"
+	grpchealth "google.golang.org/grpc/health"
 	"google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/reflection"
+
+	"github.com/aupv9/common-go/health"
 )
 
 // Server bọc *grpc.Server và quản lý vòng đời lắng nghe/dừng.
@@ -30,7 +32,7 @@ type Server struct {
 	opts   options
 	log    *slog.Logger
 	grpc   *grpc.Server
-	health *health.Server
+	health *grpchealth.Server
 }
 
 // New tạo Server với interceptor chuẩn đã gắn theo thứ tự:
@@ -51,7 +53,7 @@ func New(log *slog.Logger, opts ...Option) (*Server, error) {
 		contextUnary(log),
 		recoveryUnary(),
 		loggingUnary(),
-		errorMapUnary(),
+		errorMapUnary(o.errorDomain),
 	}
 	unary = append(unary, o.extraUnary...)
 
@@ -59,7 +61,7 @@ func New(log *slog.Logger, opts ...Option) (*Server, error) {
 		contextStream(log),
 		recoveryStream(),
 		loggingStream(),
-		errorMapStream(),
+		errorMapStream(o.errorDomain),
 	}
 	stream = append(stream, o.extraStream...)
 
@@ -85,9 +87,14 @@ func New(log *slog.Logger, opts ...Option) (*Server, error) {
 
 	gs := grpc.NewServer(serverOpts...)
 
-	// Health service chuẩn của gRPC.
-	hs := health.NewServer()
-	grpc_health_v1.RegisterHealthServer(gs, hs)
+	// Health service chuẩn của gRPC; nối với health.Registry nếu có.
+	hs := grpchealth.NewServer()
+	grpc_health_v1.RegisterHealthServer(gs, &healthService{Server: hs, reg: o.registry})
+	if o.registry != nil {
+		// Drain bắt đầu → mọi service NOT_SERVING ngay (kể cả với client đang
+		// Watch), trước khi server thực sự dừng.
+		o.registry.OnDrain(hs.Shutdown)
+	}
 
 	if o.reflection {
 		reflection.Register(gs)
@@ -100,7 +107,7 @@ func New(log *slog.Logger, opts ...Option) (*Server, error) {
 func (s *Server) Server() *grpc.Server { return s.grpc }
 
 // Health trả health server để set trạng thái SERVING/NOT_SERVING theo service.
-func (s *Server) Health() *health.Server { return s.health }
+func (s *Server) Health() *grpchealth.Server { return s.health }
 
 // Addr trả địa chỉ lắng nghe.
 func (s *Server) Addr() string { return net.JoinHostPort(s.opts.host, fmt.Sprintf("%d", s.opts.port)) }
@@ -135,7 +142,9 @@ func (s *Server) Start() error {
 	return s.Serve(lis)
 }
 
-// Shutdown graceful stop trong hạn shutdownTimeout; quá hạn thì Stop cứng.
+// Shutdown graceful stop trong hạn shutdownTimeout; quá hạn thì Stop cứng. Không
+// tự drain: trong fx, module gọi health.Registry.Drain trước Shutdown; dùng
+// standalone thì gọi Drain trước nếu cần.
 func (s *Server) Shutdown(ctx context.Context) error {
 	s.log.Info("grpc server stopping")
 	s.health.SetServingStatus("", grpc_health_v1.HealthCheckResponse_NOT_SERVING)
@@ -155,4 +164,29 @@ func (s *Server) Shutdown(ctx context.Context) error {
 		s.grpc.Stop() // cưỡng bức nếu quá hạn
 		return stopCtx.Err()
 	}
+}
+
+// healthService là grpc.health.v1 Health: trạng thái lưu trong *grpchealth.Server
+// (đặt qua Server.Health()), cộng thêm readiness của health.Registry cho service
+// "" (cả server) khi được nối: Check chạy các checker như /readyz và trả
+// NOT_SERVING nếu có checker lỗi hoặc đang drain. Watch/List trả trạng thái lưu
+// (chuyển NOT_SERVING khi drain bắt đầu), không chạy checker.
+type healthService struct {
+	*grpchealth.Server
+	reg *health.Registry
+}
+
+// Check xem healthService.
+func (h *healthService) Check(ctx context.Context, req *grpc_health_v1.HealthCheckRequest) (*grpc_health_v1.HealthCheckResponse, error) {
+	resp, err := h.Server.Check(ctx, req)
+	if err != nil || h.reg == nil || req.GetService() != "" ||
+		resp.GetStatus() != grpc_health_v1.HealthCheckResponse_SERVING {
+		return resp, err
+	}
+	if err := h.reg.Ready(ctx); err != nil {
+		// Theo grpc.health.v1, dependency down là trạng thái NOT_SERVING chứ không
+		// phải RPC lỗi; chi tiết từng checker xem ở /readyz.
+		return &grpc_health_v1.HealthCheckResponse{Status: grpc_health_v1.HealthCheckResponse_NOT_SERVING}, nil //nolint:nilerr // xem trên
+	}
+	return resp, nil
 }

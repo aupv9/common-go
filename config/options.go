@@ -63,6 +63,7 @@ type AppConfig struct {
 	EventBus EventBusSection `koanf:"eventbus"`
 	Auth     AuthSection     `koanf:"auth"`
 	Cache    CacheSection    `koanf:"cache"`
+	Health   HealthSection   `koanf:"health"`
 }
 
 // AppSection: định danh service.
@@ -89,6 +90,16 @@ type ServerSection struct {
 	// Rỗng (mặc định) = không tin proxy nào, IP client là địa chỉ TCP.
 	// Env: APP_SERVER__TRUSTED_PROXIES="10.0.0.0/8,172.16.0.0/12".
 	TrustedProxies []string `koanf:"trusted_proxies"`
+}
+
+// HealthSection: cấu hình health/readiness và graceful shutdown.
+type HealthSection struct {
+	// DrainDelay: khi tắt service, readiness chuyển 503 (gRPC health:
+	// NOT_SERVING) rồi chờ khoảng này trước khi HTTP/gRPC server dừng nhận kết
+	// nối, để LB/kube-proxy kịp gỡ pod. 0 (mặc định) = không chờ. Trên Kubernetes
+	// nên đặt 5–10s (hoặc dùng preStop sleep); DrainDelay + shutdown_timeout phải
+	// nhỏ hơn terminationGracePeriodSeconds. Env: APP_HEALTH__DRAIN_DELAY=5s.
+	DrainDelay time.Duration `koanf:"drain_delay"`
 }
 
 // TLSSection: cấu hình TLS/mTLS cho server (HTTP và gRPC dùng chung kiểu này).
@@ -202,9 +213,21 @@ type AuthSection struct {
 
 // CacheSection: cấu hình Redis (dùng từ module cache).
 type CacheSection struct {
-	Addrs        []string      `koanf:"addrs"` // 1 addr = standalone; nhiều = cluster
-	Password     string        `koanf:"password"`
-	DB           int           `koanf:"db"` // chỉ standalone
+	// Addrs: 1 addr = standalone; nhiều = cluster; có master_name = địa chỉ các
+	// sentinel. Env dạng CSV: APP_CACHE__ADDRS="h1:6379,h2:6379".
+	Addrs []string `koanf:"addrs"`
+	// ClusterMode: dùng cluster client cả khi chỉ có một addr (configuration
+	// endpoint của ElastiCache/MemoryStore cluster mode).
+	ClusterMode bool   `koanf:"cluster_mode"`
+	Username    string `koanf:"username"` // ACL user (Redis 6+)
+	Password    string `koanf:"password"` // hỗ trợ file:/path
+	DB          int    `koanf:"db"`       // standalone/Sentinel; cluster luôn 0
+	// MasterName bật Sentinel (tên master do sentinel quản lý).
+	MasterName       string           `koanf:"master_name"`
+	SentinelUsername string           `koanf:"sentinel_username"`
+	SentinelPassword string           `koanf:"sentinel_password"` // hỗ trợ file:/path
+	TLS              ClientTLSSection `koanf:"tls"`               // TLS tới Redis
+
 	PoolSize     int           `koanf:"pool_size"`
 	MinIdleConns int           `koanf:"min_idle_conns"`
 	DialTimeout  time.Duration `koanf:"dial_timeout"`

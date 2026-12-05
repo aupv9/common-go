@@ -5,6 +5,20 @@ Tất cả thay đổi đáng chú ý của `common-go` được ghi tại đây
 
 ## [Unreleased]
 
+### Fixed (gRPC — một error model cho hai transport)
+- **gRPC không còn làm mất mã lỗi:** `Code` và `Metadata` của `AppError` đi kèm status dưới dạng chi tiết `errdetails.ErrorInfo` (`Reason` = Code, `Domain` = `app.name`, metadata đổi sang chuỗi — kiểu khác chuỗi mã hoá JSON), giống error body của HTTP. Client gọi `grpcserver.ErrorFromStatus(err)` để lấy lại `*errors.AppError` (Kind suy từ gRPC code; không có ErrorInfo thì Code là tên code dạng `NOT_FOUND`). Option `grpcserver.WithErrorDomain`.
+- **Không lộ lỗi nội bộ qua gRPC:** `AppError` bọc một lỗi gRPC của tầng dưới (Cause) trước đây bị thay bằng status của tầng dưới, kèm message là toàn bộ chuỗi lỗi nội bộ. Giờ `AppError` được ưu tiên; status trả thẳng (hoặc wrap bằng `fmt.Errorf`) vẫn giữ nguyên, với message gốc.
+- `context.Canceled`/`DeadlineExceeded` trả `Canceled`/`DeadlineExceeded` thay vì `Internal` (log mức warn thay vì error).
+
+### Fixed (graceful shutdown trên Kubernetes)
+- **Drain trước khi dừng:** khi app dừng, `httpserver`/`grpcserver` module gọi `health.Registry.Drain` trước `Shutdown`: `/readyz` trả 503 (`"reason":"draining"`), gRPC health chuyển NOT_SERVING (cả với client đang `Watch`), HTTP tắt keep-alive, rồi chờ `health.drain_delay` trong khi vẫn phục vụ request tới muộn. Config mới `health.drain_delay` (`APP_HEALTH__DRAIN_DELAY`, mặc định `0` = không chờ, giữ hành vi cũ; trên k8s nên đặt 5–10s). API mới: `health.WithDrainDelay`, `Registry.Drain`/`OnDrain`/`Draining`/`Ready`, `health.ErrDraining`.
+- **gRPC health nối với `health.Registry`** (DESIGN §6.8): `Check` cho service `""` chạy các checker của readiness. `grpcserver.Module` tự nối khi app có Registry; standalone dùng `grpcserver.WithHealthRegistry`. **Thay đổi hành vi:** gRPC health trả NOT_SERVING khi một checker của `/readyz` down (trước đây luôn SERVING khi server chạy).
+
+### Fixed (cache — lock & kết nối Redis doanh nghiệp)
+- **Fencing token thật:** `Lock.Fence()` (int64) tăng dần nghiêm ngặt qua mỗi lần giành lock cùng key — downstream so sánh được để từ chối thao tác của chủ cũ. `AcquireLock` giờ chạy một Lua script (SET NX PX + INCR, atomic); bộ đếm lưu ở key `{<key>}:fence` (cùng hash slot trên cluster, không TTL — mỗi key lock để lại một key nhỏ). `Lock.Token()` vẫn còn nhưng chỉ là định danh chủ sở hữu, **không** phải fencing token. **Thay đổi hành vi:** `ttl` < 1ms bị từ chối (trước đây `ttl = 0` tạo lock không bao giờ hết hạn).
+- **Redis managed/HA:** `cache.Config` và config `cache.*` thêm `username` (ACL), `tls.*` (`tlsconfig.ClientConfig`: CA riêng, mTLS, ServerName), `master_name` + `sentinel_username`/`sentinel_password` (Sentinel), `cluster_mode` (cluster qua một configuration endpoint, vd ElastiCache). Mật khẩu sentinel hỗ trợ `file:` và được che khi log. Cấu hình TLS sai → fail startup.
+- `cache.addrs` từ env CSV (`APP_CACHE__ADDRS="h1:6379,h2:6379"`) được tách đúng thành danh sách (trước đây thành một địa chỉ hỏng).
+
 ### Changed (outbox — message độc, dọn bảng, thứ tự khi nhiều replica)
 - **BREAKING (vận hành) — schema outbox mới:** chạy lại `postgres.Schema` dưới dạng một migration MỚI trước khi deploy bản này. Schema idempotent: thêm cột `attempts`, `last_error`, `failed_at` và thay index `idx_outbox_unpublished` bằng `idx_outbox_pending`, không mất dữ liệu. Nếu chưa chạy, relay báo lỗi cột không tồn tại và đứng lại (message không mất, nhưng không được publish).
 - **Message độc không còn chặn cả outbox:** `eventbus.ErrPermanent` (mới) đánh dấu lỗi do chính message; driver Kafka bọc nó quanh `MessageSizeTooLarge`, `RecordListTooLarge`, `InvalidRecord`, `InvalidTopic` và `MessageTooLargeError` phía client. Relay cách ly message đó (`failed_at`, giữ lại để điều tra) rồi publish tiếp; lỗi tạm thời (broker sập) vẫn dừng batch để giữ thứ tự. Mỗi lần thất bại tăng `attempts` và lưu `last_error`. `WithMaxAttempts(n)` cách ly cả lỗi tạm thời sau n lần (mặc định tắt). `postgres.Store.Requeue(ids...)` đưa message đã cách ly về hàng đợi sau khi sửa nguyên nhân.
