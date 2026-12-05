@@ -1,4 +1,4 @@
-# CI cho common-go: lint → test (race+cover) → integration (pg/redis).
+# CI cho common-go: lint → test (race+cover) → integration (pg/redis/kafka).
 # Module công khai (OSS) → không cần GOPRIVATE/auth.
 name: CI
 
@@ -61,13 +61,21 @@ jobs:
         options: >-
           --health-cmd "redis-cli ping" --health-interval 10s
           --health-timeout 5s --health-retries 5
+      # Kafka KRaft một node; image mặc định quảng bá localhost:9092 nên phải map đúng cổng.
+      kafka:
+        image: apache/kafka:3.9.0
+        ports: ["9092:9092"]
+        options: >-
+          --health-cmd "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092"
+          --health-interval 10s --health-timeout 10s --health-retries 10
     env:
       TEST_POSTGRES_DSN: "postgres://app:app@localhost:5432/app?sslmode=disable"
       TEST_REDIS_ADDR: "localhost:6379"
+      TEST_KAFKA_BROKERS: "localhost:9092"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25"
           cache: true
-      - run: go test -tags integration -race ./database/... ./cache/... ./transport/eventbus/outbox/...
+      - run: go test -tags integration -race ./database/... ./cache/... ./transport/eventbus/...

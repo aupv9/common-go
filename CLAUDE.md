@@ -36,6 +36,7 @@ Default tests are broker/DB-free — pure logic + in-process HTTP/gRPC via `http
 ```bash
 TEST_POSTGRES_DSN="postgres://app:app@localhost:5432/app?sslmode=disable" go test -tags integration ./database/...
 TEST_REDIS_ADDR="localhost:6379" go test -tags integration ./cache/...
+TEST_KAFKA_BROKERS="localhost:9092" go test -tags integration ./transport/eventbus/driver/kafka/...   # docker run -p 9092:9092 apache/kafka:3.9.0
 ```
 
 ## Architecture

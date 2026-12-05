@@ -1,5 +1,6 @@
-// Package tlsconfig dựng *tls.Config cho server (HTTP/gRPC) từ đường dẫn file,
-// hỗ trợ cả TLS thường lẫn mTLS (xác minh client cert). Là package lá: chỉ dùng
+// Package tlsconfig dựng *tls.Config từ đường dẫn file: phía server (HTTP/gRPC,
+// Config — TLS thường hoặc mTLS) và phía client (ClientConfig — kết nối tới broker
+// hoặc server khác, CA riêng, mTLS). Là package lá: chỉ dùng
 // stdlib.
 package tlsconfig
 

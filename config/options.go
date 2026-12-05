@@ -158,6 +158,29 @@ type EventBusSection struct {
 	Concurrency  int           `koanf:"concurrency"`   // số reader song song mỗi Subscribe
 	AsyncRetry   bool          `koanf:"async_retry"`   // retry phi-chặn qua retry-topic
 	RetrySuffix  string        `koanf:"retry_suffix"`  // hậu tố retry-topic
+
+	DialTimeout    time.Duration    `koanf:"dial_timeout"`    // hạn kết nối broker (gồm TLS + SASL)
+	BatchTimeout   time.Duration    `koanf:"batch_timeout"`   // gom batch khi publish (mặc định 10ms)
+	CommitInterval time.Duration    `koanf:"commit_interval"` // 0 = commit đồng bộ từng message
+	TLS            ClientTLSSection `koanf:"tls"`             // TLS tới broker
+	SASL           SASLSection      `koanf:"sasl"`            // xác thực SASL tới broker
+}
+
+// ClientTLSSection: TLS phía client khi kết nối tới hệ thống khác (vd Kafka broker).
+type ClientTLSSection struct {
+	Enabled            bool   `koanf:"enabled"`
+	CAFile             string `koanf:"ca_file"`              // rỗng = CA hệ thống
+	CertFile           string `koanf:"cert_file"`            // client cert cho mTLS (tuỳ chọn)
+	KeyFile            string `koanf:"key_file"`             // client key cho mTLS
+	ServerName         string `koanf:"server_name"`          // ghi đè hostname kiểm tra chứng chỉ
+	InsecureSkipVerify bool   `koanf:"insecure_skip_verify"` // CHỈ dev: bỏ xác minh chứng chỉ
+}
+
+// SASLSection: xác thực SASL (vd Kafka).
+type SASLSection struct {
+	Mechanism string `koanf:"mechanism"` // "" | plain | scram-sha-256 | scram-sha-512
+	Username  string `koanf:"username"`
+	Password  string `koanf:"password"` // hỗ trợ file:/path (Docker/K8s secret)
 }
 
 // AuthSection: xác thực JWT (dùng từ module auth).

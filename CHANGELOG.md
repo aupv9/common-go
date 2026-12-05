@@ -5,6 +5,20 @@ Tất cả thay đổi đáng chú ý của `common-go` được ghi tại đây
 
 ## [Unreleased]
 
+### Fixed (eventbus — độ tin cậy)
+- **Handler panic không còn làm sập process:** panic trong handler Kafka được chuyển thành lỗi (log kèm stack) và đi đường retry → retry-topic/DLQ như mọi lỗi khác.
+- **Consumer không còn chết im lặng:** lỗi `FetchMessage` (vd group coordinator chưa sẵn sàng) được thử lại với backoff 100ms→5s thay vì kết thúc goroutine. Log lỗi nội bộ của kafka-go (mất kết nối, lỗi group) giờ đi ra slog thay vì bị bỏ.
+- **Không mất message khi đẩy DLQ/retry-topic lỗi:** trước đây message chỉ "không commit" rồi reader đọc tiếp; commit của message sau vượt qua offset và message lỗi bị mất. Giờ consumer chặn partition và thử lại việc đẩy cho tới khi thành công; nếu shutdown giữa chừng thì không commit (message được giao lại sau restart).
+- **Publish nhanh ~80 lần:** writer đặt `BatchTimeout` 10ms (kafka-go mặc định 1s khiến mỗi `Publish` đồng bộ chờ ~1s). Đo với broker thật: 20 lần publish tuần tự 20.08s → 0.25s. Outbox relay hưởng lợi trực tiếp.
+- `eventbus.brokers` từ env CSV (`APP_EVENTBUS__BROKERS="a:9092,b:9092"`) được tách đúng thành danh sách.
+
+### Added (eventbus — kết nối doanh nghiệp & vận hành)
+- `kafka.Config`: `TLS` (*tls.Config) và `SASL` (sasl.Mechanism) cho cả reader lẫn writer; `NewSASLMechanism` hỗ trợ PLAIN, SCRAM-SHA-256, SCRAM-SHA-512; cơ chế khác (vd AWS MSK IAM) gán thẳng vào `Config.SASL` qua option của `kafka.Module`. `DialTimeout`/`ReadTimeout` giờ thực sự được truyền vào reader/writer. Thêm `BatchTimeout`, `CommitInterval` (0 = commit đồng bộ từng message như trước).
+- Config `eventbus.tls.*` (`enabled`, `ca_file`, `cert_file`, `key_file`, `server_name`, `insecure_skip_verify`), `eventbus.sasl.*` (`mechanism`, `username`, `password` hỗ trợ `file:`), `eventbus.dial_timeout`, `eventbus.batch_timeout`, `eventbus.commit_interval`. Mật khẩu SASL được che khi log. Cảnh báo khi dùng SASL PLAIN không có TLS. Cấu hình TLS/SASL sai → fail startup.
+- `tlsconfig.ClientConfig`: dựng TLS phía client (CA riêng hoặc CA hệ thống, mTLS, ServerName).
+- `kafka.Checker` (health): `kafka.Module` đăng ký checker `eventbus` vào `/readyz` — DOWN khi không dial được broker nào (dùng đúng TLS/SASL nên sai chứng chỉ/mật khẩu cũng lộ ra) hoặc khi một consumer lỗi liên tiếp. **Thay đổi hành vi:** service dùng `foundation.WithEventBus()` giờ not-ready khi Kafka không tới được, giống cách `database`/`cache` đang làm.
+- Integration test Kafka (`TEST_KAFKA_BROKERS`): độ trễ publish, panic → DLQ, health checker; CI job `integration` chạy thêm Kafka (`apache/kafka:3.9.0`).
+
 ### Changed (CI — golangci-lint v2)
 - **CI lint chạy lại được:** golangci-lint v1.61 (build bằng go1.23) từ chối module `go 1.25.0` nên job `lint` fail trên `main` từ `e0b26ca` và không có lần lint nào chạy được. Chuyển `.golangci.yml` sang định dạng v2 (bằng `golangci-lint migrate`, giữ nguyên bộ linter và các loại trừ mặc định), CI dùng `golangci-lint-action@v8` + `v2.13.2` và lint cả file gated `integration`.
 - Sửa 56 lỗi tồn đọng lộ ra: nhóm import nội bộ `github.com/aupv9/common-go` tách riêng theo `goimports.local-prefixes` (50 file, chỉ đổi thứ tự import); staticcheck QF1002/QF1008/ST1023; đánh dấu một cảnh báo bodyclose báo nhầm ở `httpclient` circuit breaker. Không đổi hành vi.

@@ -51,4 +51,11 @@ eventbus:
     - localhost:9092
   group_id: {{.Name}}
   dlq_enabled: true
+  # Kafka managed (Confluent Cloud, MSK...): bật TLS + SASL, mật khẩu qua file: secret.
+  # tls:
+  #   enabled: true
+  # sasl:
+  #   mechanism: scram-sha-512
+  #   username: {{.Name}}
+  #   password: file:/run/secrets/kafka-password
 {{- end}}

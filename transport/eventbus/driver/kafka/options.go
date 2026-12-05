@@ -1,8 +1,21 @@
 package kafka
 
 import (
+	"crypto/tls"
 	"strings"
 	"time"
+
+	kafkago "github.com/segmentio/kafka-go"
+	"github.com/segmentio/kafka-go/sasl"
+)
+
+// Giá trị mặc định khi Config để trống (kể cả khi không dựng từ DefaultConfig).
+const (
+	defaultDialTimeout = 10 * time.Second
+	// defaultBatchTimeout: kafka-go mặc định 1s, khiến Publish đồng bộ một message
+	// chờ tới ~1s để gom batch. 10ms giữ được batching khi tải cao mà không thêm
+	// độ trễ đáng kể khi tải thấp.
+	defaultBatchTimeout = 10 * time.Millisecond
 )
 
 // Config cấu hình driver Kafka cho cả Publisher lẫn Subscriber.
@@ -33,9 +46,28 @@ type Config struct {
 	// từng partition). Mặc định 1.
 	Concurrency int
 
-	DialTimeout  time.Duration
+	// DialTimeout là hạn mở kết nối tới broker, gồm cả TLS handshake và xác thực
+	// SASL (mặc định 10s).
+	DialTimeout time.Duration
+	// WriteTimeout/ReadTimeout: hạn ghi request và đọc response của writer;
+	// ReadTimeout cũng là hạn chờ đọc một batch message của reader.
 	WriteTimeout time.Duration
 	ReadTimeout  time.Duration
+
+	// BatchTimeout là thời gian tối đa writer gom message thành batch trước khi
+	// gửi (mặc định 10ms).
+	BatchTimeout time.Duration
+	// CommitInterval: 0 (mặc định) = commit offset đồng bộ sau mỗi message — an
+	// toàn nhất. > 0 = commit gộp định kỳ: throughput cao hơn, nhưng crash có thể
+	// khiến các message trong khoảng chưa commit được xử lý lại.
+	CommitInterval time.Duration
+
+	// TLS cấu hình kết nối TLS tới broker (nil = plaintext). Dựng bằng
+	// tlsconfig.ClientConfig.Build.
+	TLS *tls.Config
+	// SASL là cơ chế xác thực tới broker (nil = không xác thực). Dựng bằng
+	// NewSASLMechanism (PLAIN, SCRAM) hoặc tự cấp cơ chế khác (vd AWS MSK IAM).
+	SASL sasl.Mechanism
 }
 
 // DefaultConfig trả cấu hình mặc định hợp lý.
@@ -50,9 +82,10 @@ func DefaultConfig() Config {
 		RetrySuffix:  ".retry",
 		Tracing:      false,
 		Concurrency:  1,
-		DialTimeout:  10 * time.Second,
+		DialTimeout:  defaultDialTimeout,
 		WriteTimeout: 10 * time.Second,
 		ReadTimeout:  10 * time.Second,
+		BatchTimeout: defaultBatchTimeout,
 	}
 }
 
@@ -76,4 +109,37 @@ func (c Config) retryTopic(topic string) string {
 		return topic
 	}
 	return topic + suffix
+}
+
+func (c Config) dialTimeout() time.Duration {
+	if c.DialTimeout > 0 {
+		return c.DialTimeout
+	}
+	return defaultDialTimeout
+}
+
+func (c Config) batchTimeout() time.Duration {
+	if c.BatchTimeout > 0 {
+		return c.BatchTimeout
+	}
+	return defaultBatchTimeout
+}
+
+// dialer dựng kafka-go Dialer (dùng cho reader và health check) mang TLS/SASL.
+func (c Config) dialer() *kafkago.Dialer {
+	return &kafkago.Dialer{
+		Timeout:       c.dialTimeout(),
+		DualStack:     true,
+		TLS:           c.TLS,
+		SASLMechanism: c.SASL,
+	}
+}
+
+// transport dựng kafka-go Transport (dùng cho writer) mang TLS/SASL.
+func (c Config) transport() *kafkago.Transport {
+	return &kafkago.Transport{
+		DialTimeout: c.dialTimeout(),
+		TLS:         c.TLS,
+		SASL:        c.SASL,
+	}
 }
