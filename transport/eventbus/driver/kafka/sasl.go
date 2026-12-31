@@ -9,18 +9,12 @@ import (
 	"github.com/segmentio/kafka-go/sasl/scram"
 )
 
-// SASLConfig cấu hình xác thực SASL tới broker.
 type SASLConfig struct {
-	// Mechanism: "plain" | "scram-sha-256" | "scram-sha-512" (không phân biệt hoa
-	// thường). Rỗng = không xác thực.
 	Mechanism string
 	Username  string
 	Password  string
 }
 
-// NewSASLMechanism dựng sasl.Mechanism cho Config.SASL; trả (nil, nil) khi
-// Mechanism rỗng. PLAIN gửi mật khẩu nguyên văn nên chỉ dùng cùng TLS. Cơ chế
-// khác (vd AWS MSK IAM) → tự dựng sasl.Mechanism rồi gán thẳng vào Config.SASL.
 func NewSASLMechanism(c SASLConfig) (sasl.Mechanism, error) {
 	mech := strings.ToLower(strings.TrimSpace(c.Mechanism))
 	if mech == "" {

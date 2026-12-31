@@ -12,8 +12,6 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 )
 
-// setupTracing dựng TracerProvider với batch processor + OTLP exporter, sampler
-// ParentBased(TraceIDRatioBased) và đặt làm global.
 func (p *Provider) setupTracing(ctx context.Context, cfg Config, res *resource.Resource) error {
 	exp, err := newTraceExporter(ctx, cfg)
 	if err != nil {
@@ -32,7 +30,6 @@ func (p *Provider) setupTracing(ctx context.Context, cfg Config, res *resource.R
 	return nil
 }
 
-// newTraceExporter chọn exporter theo protocol (grpc mặc định).
 func newTraceExporter(ctx context.Context, cfg Config) (*otlptrace.Exporter, error) {
 	switch cfg.Protocol {
 	case "http":
@@ -44,7 +41,7 @@ func newTraceExporter(ctx context.Context, cfg Config) (*otlptrace.Exporter, err
 			opts = append(opts, otlptracehttp.WithHeaders(cfg.Headers))
 		}
 		return otlptracehttp.New(ctx, opts...)
-	default: // grpc
+	default:
 		opts := []otlptracegrpc.Option{otlptracegrpc.WithEndpoint(cfg.Endpoint)}
 		if cfg.Insecure {
 			opts = append(opts, otlptracegrpc.WithInsecure())

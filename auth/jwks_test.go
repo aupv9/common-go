@@ -18,12 +18,10 @@ import (
 	"github.com/aupv9/common-go/auth"
 )
 
-// jwksServer phục vụ JWKS từ public key của key, đếm số lần được gọi.
 func jwksServer(t *testing.T, key *rsa.PrivateKey, kid string, hits *int32) *httptest.Server {
 	t.Helper()
 	eBytes := make([]byte, 8)
 	binary.BigEndian.PutUint64(eBytes, uint64(key.E))
-	// cắt zero đầu
 	i := 0
 	for i < len(eBytes)-1 && eBytes[i] == 0 {
 		i++
@@ -87,7 +85,6 @@ func TestJWKSUnknownKidFails(t *testing.T) {
 		t.Fatalf("NewJWKSVerifier: %v", err)
 	}
 
-	// Token ký bằng key khác kid → không tìm thấy key, refresh cũng không có.
 	tok := signRS256(t, key, "kid-unknown", jwt.MapClaims{"sub": "u", "exp": time.Now().Add(time.Hour).Unix()})
 	if _, err := v.Verify(context.Background(), tok); err == nil {
 		t.Fatal("expected error for unknown kid")

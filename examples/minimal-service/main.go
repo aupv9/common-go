@@ -1,16 +1,3 @@
-// minimal-service là service mẫu chạy được, minh hoạ cách dùng common-go.
-//
-// Chạy:
-//
-//	go run .
-//	curl localhost:8080/healthz
-//	curl localhost:8080/readyz
-//	curl localhost:8080/info
-//	curl localhost:8080/api/v1/ping
-//
-// Toàn bộ wiring nằm trong main(): foundation.Core() cấp config/logger/health,
-// foundation.WithHTTP() cấp gin engine + middleware chuẩn + health endpoint +
-// graceful shutdown. Service chỉ còn việc khai báo handler và gắn route.
 package main
 
 import (
@@ -23,10 +10,10 @@ import (
 
 func main() {
 	fx.New(
-		foundation.Core(),     // config + logger + health
-		foundation.WithHTTP(), // gin engine + middleware chuẩn + health endpoint + server
+		foundation.Core(),
+		foundation.WithHTTP(),
 
 		fx.Provide(handler.New),
-		fx.Invoke(internal.Register), // gắn route nghiệp vụ
+		fx.Invoke(internal.Register),
 	).Run()
 }

@@ -1,18 +1,3 @@
-// Package health cung cấp liveness/readiness/build-info qua HTTP.
-//
-//   - /healthz  : liveness — process còn sống (luôn 200 nếu phục vụ được).
-//   - /readyz   : readiness — chạy mọi Checker đã đăng ký (db, eventbus...).
-//   - /info     : build info (version, commit, build time).
-//
-// Các module khác (database, eventbus...) tự Register checker của mình vào
-// Registry để góp mặt trong readiness.
-//
-// Graceful shutdown trên Kubernetes: khi pod nhận SIGTERM, k8s gỡ pod khỏi
-// Service/Endpoints song song và mất vài giây mới lan tới mọi kube-proxy/ingress;
-// trong lúc đó traffic vẫn tới. Drain chuyển readiness sang 503 (gRPC health:
-// NOT_SERVING) rồi chờ DrainDelay trước khi server dừng nhận kết nối, để request
-// tới muộn vẫn được phục vụ thay vì bị từ chối. Module httpserver/grpcserver tự
-// gọi Drain trong OnStop.
 package health
 
 import (
@@ -25,18 +10,13 @@ import (
 	"time"
 )
 
-// ErrDraining là lỗi readiness khi Registry đang drain (service đang tắt).
 var ErrDraining = errors.New("health: draining (shutting down)")
 
-// Checker kiểm tra sức khoẻ của một dependency.
 type Checker interface {
-	// Name định danh checker (xuất hiện trong response).
 	Name() string
-	// Check trả nil nếu khoẻ; lỗi nếu không.
 	Check(ctx context.Context) error
 }
 
-// CheckerFunc adapter cho hàm thuần.
 type CheckerFunc struct {
 	CheckerName string
 	CheckFn     func(ctx context.Context) error
@@ -45,7 +25,6 @@ type CheckerFunc struct {
 func (c CheckerFunc) Name() string                    { return c.CheckerName }
 func (c CheckerFunc) Check(ctx context.Context) error { return c.CheckFn(ctx) }
 
-// Registry giữ tập checker cho readiness, metadata cho /info và trạng thái drain.
 type Registry struct {
 	mu       sync.RWMutex
 	checkers []Checker
@@ -57,18 +36,12 @@ type Registry struct {
 	drainDelay time.Duration
 
 	drainOnce  sync.Once
-	draining   chan struct{} // đóng khi bắt đầu drain
-	drainUntil time.Time     // ghi một lần trong drainOnce
+	draining   chan struct{}
+	drainUntil time.Time
 }
 
-// Option tinh chỉnh Registry.
 type Option func(*Registry)
 
-// WithDrainDelay đặt thời gian chờ sau khi readiness chuyển sang 503 và trước
-// khi server dừng nhận kết nối (mặc định 0 = không chờ). Trên Kubernetes nên đặt
-// 5–10s (lớn hơn thời gian Endpoints lan truyền) — hoặc dùng preStop sleep.
-// Tổng DrainDelay + shutdown timeout phải nhỏ hơn terminationGracePeriodSeconds
-// và fx.StopTimeout (mặc định 15s).
 func WithDrainDelay(d time.Duration) Option {
 	return func(r *Registry) {
 		if d > 0 {
@@ -77,8 +50,6 @@ func WithDrainDelay(d time.Duration) Option {
 	}
 }
 
-// NewRegistry tạo registry. service/env hiển thị trong /info. Toàn bộ readiness
-// check chạy trong hạn 5s.
 func NewRegistry(service, env string, opts ...Option) *Registry {
 	r := &Registry{
 		service:  service,
@@ -92,28 +63,23 @@ func NewRegistry(service, env string, opts ...Option) *Registry {
 	return r
 }
 
-// Register thêm một hoặc nhiều checker (thread-safe).
 func (r *Registry) Register(checkers ...Checker) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.checkers = append(r.checkers, checkers...)
 }
 
-// checkResult cho từng dependency.
 type checkResult struct {
-	Status string `json:"status"` // "up" | "down"
+	Status string `json:"status"`
 	Error  string `json:"error,omitempty"`
 }
 
 type readinessResponse struct {
-	Status string                 `json:"status"`           // "up" | "down"
-	Reason string                 `json:"reason,omitempty"` // "draining" khi đang tắt
+	Status string                 `json:"status"`
+	Reason string                 `json:"reason,omitempty"`
 	Checks map[string]checkResult `json:"checks,omitempty"`
 }
 
-// OnDrain đăng ký hàm chạy (đồng bộ, một lần) ngay khi drain bắt đầu — vd tắt
-// keep-alive HTTP, đặt gRPC health NOT_SERVING. Đăng ký khi đã drain thì hàm
-// chạy ngay.
 func (r *Registry) OnDrain(fn func()) {
 	r.mu.Lock()
 	select {
@@ -127,13 +93,8 @@ func (r *Registry) OnDrain(fn func()) {
 	r.mu.Unlock()
 }
 
-// Draining trả channel được đóng khi drain bắt đầu.
 func (r *Registry) Draining() <-chan struct{} { return r.draining }
 
-// Drain bắt đầu drain (lần gọi đầu tiên): readiness từ đây luôn báo down với
-// ErrDraining, các hàm OnDrain được gọi; rồi chờ tới hết DrainDelay tính từ lúc
-// bắt đầu. Gọi lại (vd server thứ hai trong cùng process) không chờ thêm: chỉ
-// chờ phần còn lại của DrainDelay. Trả ctx.Err() nếu ctx hết hạn trước.
 func (r *Registry) Drain(ctx context.Context) error {
 	r.drainOnce.Do(func() {
 		r.mu.Lock()
@@ -160,7 +121,6 @@ func (r *Registry) Drain(ctx context.Context) error {
 	}
 }
 
-// isDraining báo đã bắt đầu drain chưa.
 func (r *Registry) isDraining() bool {
 	select {
 	case <-r.draining:
@@ -170,9 +130,6 @@ func (r *Registry) isDraining() bool {
 	}
 }
 
-// Ready chạy mọi checker (như /readyz) và trả nil nếu tất cả up; ErrDraining nếu
-// đang drain; ngược lại lỗi gộp của các checker down. Dùng cho transport khác
-// HTTP (vd gRPC health).
 func (r *Registry) Ready(ctx context.Context) error {
 	if r.isDraining() {
 		return ErrDraining
@@ -187,8 +144,6 @@ func (r *Registry) Ready(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// runChecks chạy mọi checker SONG SONG (mỗi checker một goroutine) trong hạn
-// timeout dùng chung, để tổng latency = checker chậm nhất.
 func (r *Registry) runChecks(ctx context.Context) ([]Checker, []checkResult) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
@@ -215,16 +170,12 @@ func (r *Registry) runChecks(ctx context.Context) ([]Checker, []checkResult) {
 	return checkers, results
 }
 
-// LivenessHandler luôn trả 200 khi process phục vụ được.
 func (r *Registry) LivenessHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "up"})
 	}
 }
 
-// ReadinessHandler chạy mọi checker song song (xem runChecks); 200 nếu tất cả
-// up, 503 nếu có cái down. Khi đang drain trả 503 ngay (reason "draining"),
-// không chạy checker.
 func (r *Registry) ReadinessHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
 		if r.isDraining() {
@@ -246,7 +197,6 @@ func (r *Registry) ReadinessHandler() http.HandlerFunc {
 	}
 }
 
-// InfoHandler trả build info.
 func (r *Registry) InfoHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, BuildInfo{

@@ -37,7 +37,6 @@ func TestResolveSecretMissingFile(t *testing.T) {
 	if _, err := config.ResolveSecret("file:/no/such/file"); err == nil {
 		t.Error("expected error for missing secret file")
 	}
-	// ResolveSecretOr nuốt lỗi, trả nguyên giá trị.
 	if got := config.ResolveSecretOr("file:/no/such/file"); got != "file:/no/such/file" {
 		t.Errorf("ResolveSecretOr fallback = %q", got)
 	}

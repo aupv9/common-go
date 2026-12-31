@@ -9,8 +9,6 @@ import (
 	"github.com/aupv9/common-go/config"
 )
 
-// TestConfigFromApp: map đủ ACL/Sentinel/TLS/cluster mode, tách Addrs dạng CSV
-// từ env và đọc mật khẩu từ file:.
 func TestConfigFromApp(t *testing.T) {
 	dir := t.TempDir()
 	pw := filepath.Join(dir, "sentinel-pw")
@@ -18,7 +16,7 @@ func TestConfigFromApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := config.DefaultAppConfig()
-	cfg.Cache.Addrs = []string{"s1:26379, s2:26379"} // như env APP_CACHE__ADDRS
+	cfg.Cache.Addrs = []string{"s1:26379, s2:26379"}
 	cfg.Cache.Username = "app"
 	cfg.Cache.Password = "pw"
 	cfg.Cache.MasterName = "mymaster"

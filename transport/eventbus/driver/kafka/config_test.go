@@ -52,9 +52,6 @@ func TestNewSASLMechanism(t *testing.T) {
 	}
 }
 
-// TestPublisherWriterSettings: BatchTimeout mặc định 10ms kể cả khi Config không
-// dựng từ DefaultConfig (kafka-go mặc định 1s → Publish chậm ~1s/message); TLS và
-// SASL đi qua Transport.
 func TestPublisherWriterSettings(t *testing.T) {
 	if got := NewPublisher(Config{Brokers: []string{"b:9092"}}).writer.BatchTimeout; got != defaultBatchTimeout {
 		t.Errorf("zero-config BatchTimeout = %v, want %v", got, defaultBatchTimeout)
@@ -106,7 +103,7 @@ func TestConfigFromApp(t *testing.T) {
 	}
 
 	cfg := config.DefaultAppConfig()
-	cfg.EventBus.Brokers = []string{"k1:9093,k2:9093"} // như khi đi từ env CSV
+	cfg.EventBus.Brokers = []string{"k1:9093,k2:9093"}
 	cfg.EventBus.BatchTimeout = 20 * time.Millisecond
 	cfg.EventBus.CommitInterval = time.Second
 	cfg.EventBus.AsyncRetryDelay = 30 * time.Second
@@ -145,8 +142,6 @@ func TestConfigFromApp(t *testing.T) {
 	}
 }
 
-// TestModuleRegistersHealthChecker: Module đăng ký checker "eventbus" vào
-// readiness — broker không tới được → /readyz 503 với eventbus down.
 func TestModuleRegistersHealthChecker(t *testing.T) {
 	cfg := config.DefaultAppConfig()
 	cfg.EventBus.Brokers = []string{"127.0.0.1:1"}

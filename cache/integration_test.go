@@ -1,10 +1,5 @@
 //go:build integration
 
-// Integration test cho cache — chạy với Redis thật.
-//
-//	TEST_REDIS_ADDR="localhost:6379" go test -tags integration ./cache/...
-//
-// Nếu chưa set TEST_REDIS_ADDR thì test tự skip.
 package cache_test
 
 import (
@@ -58,7 +53,6 @@ func TestIntegrationLockLifecycle(t *testing.T) {
 		t.Fatalf("acquire: %v", err)
 	}
 
-	// Lần 2 phải thất bại (đang giữ).
 	if _, err := cache.AcquireLock(ctx, rdb, "it:lock", 5*time.Second); err == nil {
 		t.Error("second acquire should fail while held")
 	}
@@ -70,7 +64,6 @@ func TestIntegrationLockLifecycle(t *testing.T) {
 		t.Errorf("release: %v", err)
 	}
 
-	// Sau release giành lại được.
 	lock2, err := cache.AcquireLock(ctx, rdb, "it:lock", time.Second)
 	if err != nil {
 		t.Errorf("re-acquire after release: %v", err)
@@ -89,7 +82,6 @@ func TestIntegrationRedisLimiter(t *testing.T) {
 	defer rdb.Close()
 
 	lim := cache.NewRedisLimiter(rdb, 1, 2, "it:rl:")
-	// Burst 2 → 2 lần đầu allow, lần 3 bị chặn.
 	a1, _ := lim.Allow(ctx, "u")
 	a2, _ := lim.Allow(ctx, "u")
 	a3, _ := lim.Allow(ctx, "u")
@@ -101,9 +93,6 @@ func TestIntegrationRedisLimiter(t *testing.T) {
 	}
 }
 
-// TestIntegrationFencingTokenIncreases: mỗi lần giành lock có fencing token lớn
-// hơn lần trước (kể cả khi lock cũ hết hạn chứ không release); lần giành thất
-// bại không tiêu số.
 func TestIntegrationFencingTokenIncreases(t *testing.T) {
 	addr := addrOrSkip(t)
 	ctx := context.Background()
@@ -122,7 +111,7 @@ func TestIntegrationFencingTokenIncreases(t *testing.T) {
 	if _, err := cache.AcquireLock(ctx, rdb, key, time.Second); !errors.Is(err, cache.ErrLockNotAcquired) {
 		t.Fatalf("second acquire = %v, want ErrLockNotAcquired", err)
 	}
-	time.Sleep(150 * time.Millisecond) // first hết hạn mà không release
+	time.Sleep(150 * time.Millisecond)
 
 	second, err := cache.AcquireLock(ctx, rdb, key, time.Second)
 	if err != nil {
@@ -146,7 +135,6 @@ func TestIntegrationFencingTokenIncreases(t *testing.T) {
 	}
 }
 
-// TestIntegrationACLUser: kết nối bằng ACL username (Redis 6+).
 func TestIntegrationACLUser(t *testing.T) {
 	addr := addrOrSkip(t)
 	ctx := context.Background()

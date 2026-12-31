@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// Config cấu hình kết nối Postgres (pgxpool). Nếu DSN set thì dùng nguyên DSN,
-// bỏ qua các trường rời.
 type Config struct {
 	DSN      string
 	Host     string
@@ -23,13 +21,10 @@ type Config struct {
 	MaxConnIdleTime time.Duration
 	ConnectTimeout  time.Duration
 
-	// AppName gắn vào application_name của connection (tiện trace ở pg_stat_activity).
 	AppName string
-	// Tracing bật otelpgx (span cho mỗi query).
 	Tracing bool
 }
 
-// DefaultConfig trả cấu hình mặc định hợp lý cho pool.
 func DefaultConfig() Config {
 	return Config{
 		Host:            "localhost",
@@ -43,7 +38,6 @@ func DefaultConfig() Config {
 	}
 }
 
-// DSNString trả DSN dạng URL Postgres. Ưu tiên Config.DSN nếu đã set.
 func (c Config) DSNString() string {
 	if c.DSN != "" {
 		return c.DSN

@@ -1,7 +1,3 @@
-// Package tlsconfig dựng *tls.Config từ đường dẫn file: phía server (HTTP/gRPC,
-// Config — TLS thường hoặc mTLS) và phía client (ClientConfig — kết nối tới broker
-// hoặc server khác, CA riêng, mTLS). Là package lá: chỉ dùng
-// stdlib.
 package tlsconfig
 
 import (
@@ -11,18 +7,13 @@ import (
 	"os"
 )
 
-// Config cấu hình TLS cho server.
 type Config struct {
-	Enabled  bool
-	CertFile string // server certificate (PEM)
-	KeyFile  string // server private key (PEM)
-	// ClientCAFile: set → bật mTLS (yêu cầu + xác minh client cert bằng CA này).
+	Enabled      bool
+	CertFile     string
+	KeyFile      string
 	ClientCAFile string
 }
 
-// Build trả *tls.Config dựng từ Config; trả (nil, nil) nếu không Enabled.
-// MinVersion TLS 1.2. Nếu có ClientCAFile thì ClientAuth =
-// RequireAndVerifyClientCert (mTLS).
 func (c Config) Build() (*tls.Config, error) {
 	if !c.Enabled {
 		return nil, nil
@@ -57,5 +48,4 @@ func (c Config) Build() (*tls.Config, error) {
 	return cfg, nil
 }
 
-// MTLS cho biết có bật xác minh client cert hay không.
 func (c Config) MTLS() bool { return c.Enabled && c.ClientCAFile != "" }

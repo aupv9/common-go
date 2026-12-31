@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// stubRT trả 503 cho (failFirst) lần đầu rồi 200.
 type stubRT struct {
 	calls     int
 	failFirst int
@@ -33,8 +32,6 @@ func TestRetryDoesNotMutateCallerRequest(t *testing.T) {
 	rt := &retryTransport{base: base, maxRetries: 2, baseBackoff: time.Millisecond, maxBackoff: time.Millisecond, policy: DefaultRetryPolicy}
 
 	req, _ := http.NewRequest(http.MethodPut, "http://x/", strings.NewReader("payload"))
-	// http.NewRequest tự set GetBody cho strings.Reader; ép về nil để kiểm nhánh
-	// tự-buffer của retryTransport (và để khẳng định caller request không bị sửa).
 	req.GetBody = nil
 
 	resp, err := rt.RoundTrip(req)
@@ -45,11 +42,9 @@ func TestRetryDoesNotMutateCallerRequest(t *testing.T) {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
 
-	// Caller request KHÔNG bị gán GetBody (ta chỉ sửa bản clone).
 	if req.GetBody != nil {
 		t.Error("caller request was mutated: GetBody set")
 	}
-	// Mỗi lần thử nhận đúng body "payload" (replay hoạt động).
 	if len(base.gotBodies) != 2 {
 		t.Fatalf("attempts with body = %d, want 2", len(base.gotBodies))
 	}

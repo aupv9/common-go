@@ -1,12 +1,5 @@
 //go:build integration
 
-// Integration test cho database — chạy với Postgres thật.
-//
-//	TEST_POSTGRES_DSN="postgres://app:app@localhost:5432/app?sslmode=disable" \
-//	    go test -tags integration ./database/...
-//
-// Nếu chưa set TEST_POSTGRES_DSN thì test tự skip (không fail). Dễ ghép CI với
-// docker-compose hoặc testcontainers ở tầng CI.
 package database_test
 
 import (

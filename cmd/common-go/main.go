@@ -1,16 +1,3 @@
-// Command common-go là CLI tiện ích của thư viện common-go.
-//
-// Cài đặt:
-//
-//	go install github.com/aupv9/common-go/cmd/common-go@latest
-//
-// Dùng:
-//
-//	common-go new my-service          # scaffold một service chạy được
-//	common-go new my-service --postgres --cache
-//	common-go version
-//
-// CLI chỉ dùng stdlib nên không thêm dependency vào module common-go.
 package main
 
 import (
@@ -18,7 +5,6 @@ import (
 	"os"
 )
 
-// version được set lúc build qua -ldflags "-X main.version=vX.Y.Z"; mặc định "dev".
 var version = "dev"
 
 func main() {

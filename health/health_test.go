@@ -30,7 +30,6 @@ func slowChecker(name string, d time.Duration, err error) health.Checker {
 
 func TestReadinessParallel(t *testing.T) {
 	reg := health.NewRegistry("svc", "test")
-	// 3 checker mỗi cái ~50ms; chạy song song nên tổng ~50ms, không phải 150ms.
 	reg.Register(
 		slowChecker("a", 50*time.Millisecond, nil),
 		slowChecker("b", 50*time.Millisecond, nil),
@@ -89,8 +88,6 @@ func readiness(t *testing.T, reg *health.Registry) (int, string) {
 	return rec.Code, body.Reason
 }
 
-// TestDrainFlipsReadiness: sau Drain, /readyz trả 503 (reason draining) mà không
-// chạy checker; /healthz vẫn 200 để k8s không kill pod giữa lúc drain.
 func TestDrainFlipsReadiness(t *testing.T) {
 	var calls atomic.Int32
 	reg := health.NewRegistry("svc", "test")
@@ -125,8 +122,6 @@ func TestDrainFlipsReadiness(t *testing.T) {
 	}
 }
 
-// TestDrainWaitsDelayOnce: Drain chờ DrainDelay tính từ lần gọi đầu; lần gọi sau
-// (server thứ hai) chỉ chờ phần còn lại, không cộng dồn.
 func TestDrainWaitsDelayOnce(t *testing.T) {
 	const delay = 200 * time.Millisecond
 	reg := health.NewRegistry("svc", "test", health.WithDrainDelay(delay))

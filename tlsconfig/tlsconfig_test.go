@@ -16,7 +16,6 @@ import (
 	"github.com/aupv9/common-go/tlsconfig"
 )
 
-// writeCertPair sinh self-signed cert + key vào thư mục tạm, trả path.
 func writeCertPair(t *testing.T) (certFile, keyFile string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -71,7 +70,7 @@ func TestBuildTLS(t *testing.T) {
 
 func TestBuildMTLS(t *testing.T) {
 	cert, key := writeCertPair(t)
-	caCert, _ := writeCertPair(t) // dùng làm client CA
+	caCert, _ := writeCertPair(t)
 	cfg, err := tlsconfig.Config{Enabled: true, CertFile: cert, KeyFile: key, ClientCAFile: caCert}.Build()
 	if err != nil {
 		t.Fatalf("Build mTLS: %v", err)

@@ -9,18 +9,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// CORSConfig cấu hình CORS. Giá trị rỗng → dùng mặc định an toàn (chỉ same-origin
-// thực tế là không set header gì khi AllowedOrigins rỗng).
 type CORSConfig struct {
-	AllowedOrigins   []string      // danh sách origin cho phép; ["*"] = mọi origin
-	AllowedMethods   []string      // mặc định GET,POST,PUT,PATCH,DELETE,OPTIONS
-	AllowedHeaders   []string      // mặc định Origin,Content-Type,Authorization,X-Request-ID
-	ExposedHeaders   []string      // header lộ cho client đọc
-	AllowCredentials bool          // cho phép gửi cookie/credential
-	MaxAge           time.Duration // thời gian cache preflight
+	AllowedOrigins   []string
+	AllowedMethods   []string
+	AllowedHeaders   []string
+	ExposedHeaders   []string
+	AllowCredentials bool
+	MaxAge           time.Duration
 }
 
-// DefaultCORSConfig trả cấu hình CORS mặc định (không origin nào — phải khai báo).
 func DefaultCORSConfig() CORSConfig {
 	return CORSConfig{
 		AllowedMethods: []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions},
@@ -29,7 +26,6 @@ func DefaultCORSConfig() CORSConfig {
 	}
 }
 
-// CORS trả middleware áp dụng CORSConfig. Tự xử lý preflight OPTIONS (204).
 func CORS(cfg CORSConfig) gin.HandlerFunc {
 	if len(cfg.AllowedMethods) == 0 {
 		cfg.AllowedMethods = DefaultCORSConfig().AllowedMethods

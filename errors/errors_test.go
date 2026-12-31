@@ -41,7 +41,6 @@ func TestUnwrapAndIs(t *testing.T) {
 		t.Fatal("errors.Is should reach wrapped cause")
 	}
 
-	// Is khớp theo Kind (Code rỗng = wildcard).
 	if !stderrors.Is(err, &apperrors.AppError{Kind: apperrors.KindUnavailable}) {
 		t.Fatal("errors.Is should match by Kind")
 	}
@@ -51,17 +50,14 @@ func TestUnwrapAndIs(t *testing.T) {
 }
 
 func TestFrom(t *testing.T) {
-	// AppError giữ nguyên.
 	orig := apperrors.NotFound("NF", "nope")
 	if got := apperrors.From(orig); got != orig {
 		t.Fatal("From should return same AppError")
 	}
-	// Lỗi thường -> internal.
 	wrapped := apperrors.From(fmt.Errorf("boom"))
 	if wrapped.Kind != apperrors.KindInternal || wrapped.HTTPStatus() != http.StatusInternalServerError {
 		t.Fatalf("From(plain) = %+v, want internal/500", wrapped)
 	}
-	// nil -> nil.
 	if apperrors.From(nil) != nil {
 		t.Fatal("From(nil) should be nil")
 	}

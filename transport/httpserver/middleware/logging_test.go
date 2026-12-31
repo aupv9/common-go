@@ -8,12 +8,10 @@ import (
 
 func TestRedactQuery(t *testing.T) {
 	cases := []struct {
-		name string
-		in   string
-		// các chuỗi PHẢI không xuất hiện trong output
+		name           string
+		in             string
 		mustNotContain []string
-		// các chuỗi phải còn (param không nhạy cảm giữ nguyên)
-		mustContain []string
+		mustContain    []string
 	}{
 		{"token redacted", "token=abc123&page=2", []string{"abc123"}, []string{"page=2"}},
 		{"case-insensitive", "Access_Token=xyz", []string{"xyz"}, nil},
@@ -38,7 +36,6 @@ func TestRedactQuery(t *testing.T) {
 }
 
 func TestRedactQueryMalformed(t *testing.T) {
-	// query không parse được → "[redacted]" cho an toàn.
 	if got := redactQuery("%zz=bad"); got != "[redacted]" {
 		t.Errorf("malformed query = %q, want [redacted]", got)
 	}

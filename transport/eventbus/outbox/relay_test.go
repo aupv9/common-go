@@ -17,8 +17,6 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus/outbox/outboxtest"
 )
 
-// fakePublisher ghi lại message đã publish; failOnce[topic] = lỗi trả về ở lần
-// publish đầu tiên của topic đó.
 type fakePublisher struct {
 	mu       sync.Mutex
 	sent     []string
@@ -71,8 +69,6 @@ func TestRelayOncePublishesInOrder(t *testing.T) {
 	}
 }
 
-// TestRelayOnceStopsAtPublishFailure: publish lỗi → message trước đó đã được
-// đánh dấu, message lỗi và phần sau được publish ở lượt kế tiếp.
 func TestRelayOnceStopsAtPublishFailure(t *testing.T) {
 	store := outboxtest.NewMemoryStore()
 	store.Save(outbox.Record{Topic: "t1", Value: []byte("v")})
@@ -103,8 +99,6 @@ func TestRelayOnceStopsAtPublishFailure(t *testing.T) {
 	}
 }
 
-// TestRelayZeroOptionsKeepDefaults: WithInterval(0)/WithBatchSize(0) không làm
-// Run panic (time.NewTicker(0)) hay xử lý 0 message mỗi vòng.
 func TestRelayZeroOptionsKeepDefaults(t *testing.T) {
 	store := outboxtest.NewMemoryStore()
 	store.Save(outbox.Record{Topic: "t1", Value: []byte("v")})
@@ -124,8 +118,6 @@ func TestRelayZeroOptionsKeepDefaults(t *testing.T) {
 	}
 }
 
-// TestModuleRunsRelayAndStopsOnShutdown: outbox.Module chỉ cần một outbox.Store
-// trong graph (không phụ thuộc DB), chạy relay nền và dừng hẳn khi app Stop.
 func TestModuleRunsRelayAndStopsOnShutdown(t *testing.T) {
 	store := outboxtest.NewMemoryStore()
 	pub := &fakePublisher{}
@@ -151,7 +143,6 @@ func TestModuleRunsRelayAndStopsOnShutdown(t *testing.T) {
 	if err := app.Stop(ctx); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
-	// Relay đã dừng: message ghi sau Stop không được publish.
 	store.Save(outbox.Record{Topic: "after-stop", Value: []byte("v")})
 	time.Sleep(50 * time.Millisecond)
 	if store.Pending() != 1 || strings.Contains(pub.sentTopics(), "after-stop") {

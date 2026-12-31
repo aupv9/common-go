@@ -12,10 +12,6 @@ import (
 	"github.com/aupv9/common-go/tlsconfig"
 )
 
-// Module cung cấp *Server và *grpc.Server, chạy server theo lifecycle. Service
-// đăng ký implementation qua fx.Invoke nhận *grpc.Server.
-//
-// opts là option bổ sung, áp dụng sau khi map từ *config.AppConfig.
 func Module(opts ...Option) fx.Option {
 	return fx.Module("grpcserver",
 		fx.Provide(func(p serverParams) (*Server, error) {
@@ -30,7 +26,6 @@ func Module(opts ...Option) fx.Option {
 	)
 }
 
-// serverParams: health.Registry là tuỳ chọn (có khi app dùng foundation.Core).
 type serverParams struct {
 	fx.In
 	Cfg      *config.AppConfig
@@ -66,7 +61,6 @@ func optionsFromConfig(cfg *config.AppConfig) []Option {
 func run(lc fx.Lifecycle, s *Server, log *slog.Logger) {
 	lc.Append(fx.Hook{
 		OnStart: func(_ context.Context) error {
-			// Bind đồng bộ: lỗi cổng → fail startup ngay (không bị nuốt).
 			lis, err := s.Listen()
 			if err != nil {
 				return err
@@ -79,8 +73,6 @@ func run(lc fx.Lifecycle, s *Server, log *slog.Logger) {
 			return nil
 		},
 		OnStop: func(ctx context.Context) error {
-			// Drain trước (health NOT_SERVING rồi chờ health.drain_delay) để LB gỡ
-			// pod trước khi server dừng nhận kết nối.
 			if reg := s.opts.registry; reg != nil {
 				if err := reg.Drain(ctx); err != nil {
 					log.Warn("grpc server drain interrupted", slog.Any("error", err))

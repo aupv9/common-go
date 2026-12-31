@@ -42,7 +42,6 @@ func TestRateLimitWithExternalLimiterDeny(t *testing.T) {
 }
 
 func TestRateLimitFailOpen(t *testing.T) {
-	// Limiter lỗi + FailClosed=false (mặc định) → cho qua.
 	code := runReq(RateLimit(RateLimitConfig{Limiter: fakeLimiter{err: errors.New("redis down")}}))
 	if code != http.StatusOK {
 		t.Errorf("fail-open code = %d, want 200", code)

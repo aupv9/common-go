@@ -22,85 +22,55 @@ import (
 	apperrors "github.com/aupv9/common-go/errors"
 )
 
-// Giá trị mặc định và giới hạn của JWKSVerifier.
 const (
 	defaultJWKSRefreshInterval = 5 * time.Minute
 	defaultJWKSKeyTTL          = time.Hour
 	defaultJWKSFetchTimeout    = 10 * time.Second
-	// maxJWKSBodyBytes chặn kích thước response JWKS (endpoint lỗi/độc trả body khổng lồ).
-	maxJWKSBodyBytes = 1 << 20
-	// minRSAKeyBits: key RSA nhỏ hơn bị bỏ qua (1024-bit không còn an toàn).
-	minRSAKeyBits = 2048
+	maxJWKSBodyBytes           = 1 << 20
+	minRSAKeyBits              = 2048
 )
 
-// defaultJWKSAlgorithms là các thuật toán bất đối xứng được nhận mặc định.
 func defaultJWKSAlgorithms() []string {
 	return []string{"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
 }
 
-// JWKSConfig cấu hình JWKSVerifier (xác thực JWT bằng key công khai lấy từ JWKS
-// endpoint, hỗ trợ xoay và thu hồi key — phù hợp OIDC provider).
 type JWKSConfig struct {
-	URL string // JWKS endpoint (vd https://issuer/.well-known/jwks.json)
+	URL string
 
-	Issuer string // validate iss (rỗng = bỏ qua)
-	// Audience/Audiences: token phải chứa ÍT NHẤT MỘT audience trong tập gộp
-	// (cả hai rỗng = bỏ qua).
+	Issuer     string
 	Audience   string
 	Audiences  []string
-	ScopeClaim string // claim chứa scope (mặc định "scope")
+	ScopeClaim string
 
-	// Algorithms giới hạn thuật toán ký được nhận (mặc định RS*, PS*, ES*,
-	// EdDSA). HS* và "none" bị từ chối lúc khởi tạo: JWKS chỉ chứa key công khai.
-	Algorithms []string
-	// Leeway là độ lệch đồng hồ cho phép khi kiểm exp/nbf/iat (mặc định 0).
-	Leeway time.Duration
-	// AllowMissingExp cho phép token không có "exp" (mặc định false = từ chối).
+	Algorithms      []string
+	Leeway          time.Duration
 	AllowMissingExp bool
 
-	// KeyTTL là tuổi tối đa của bộ key đã tải. Quá hạn thì lần Verify kế tiếp tải
-	// lại, nên key bị IdP gỡ khỏi JWKS (thu hồi) hết được tin sau tối đa KeyTTL.
-	// Tải lại lỗi → giữ bộ key cũ (ưu tiên availability) và thử lại sau
-	// RefreshInterval. Mặc định 1 giờ.
-	KeyTTL time.Duration
-	// RefreshInterval là khoảng tối thiểu giữa hai lần tải JWKS, tính cả lần lỗi:
-	// token mang kid lạ hoặc IdP đang sự cố không khiến mỗi request đều gọi
-	// endpoint. Mặc định 5 phút.
+	KeyTTL          time.Duration
 	RefreshInterval time.Duration
-	// FetchTimeout là hạn của mỗi lần tải JWKS (mặc định 10s).
-	FetchTimeout time.Duration
-	// HTTPClient gọi JWKS (mặc định client riêng có Timeout = FetchTimeout).
-	HTTPClient *http.Client
-	// Logger (tuỳ chọn) ghi cảnh báo khi tải lại JWKS lỗi; nil = không log.
-	Logger *slog.Logger
+	FetchTimeout    time.Duration
+	HTTPClient      *http.Client
+	Logger          *slog.Logger
 }
 
-// JWKSVerifier xác minh JWT bằng key lấy từ JWKS. Key được tải lại khi quá
-// KeyTTL (thu hồi) hoặc khi gặp kid lạ (xoay key); mọi lần tải đều qua throttle
-// RefreshInterval và chỉ một goroutine tải tại một thời điểm.
 type JWKSVerifier struct {
 	cfg       JWKSConfig
 	client    *http.Client
 	parserOpt []jwt.ParserOption
 
-	// fetchMu tuần tự hoá việc tải JWKS: nhiều request cùng gặp kid lạ chỉ gây
-	// MỘT lần gọi endpoint; goroutine chờ sau kiểm tra lại điều kiện rồi bỏ qua.
 	fetchMu sync.Mutex
 
 	mu          sync.RWMutex
 	keys        map[string]jwk
-	lastRefresh time.Time // lần tải THÀNH CÔNG gần nhất (tính KeyTTL)
-	lastAttempt time.Time // lần tải gần nhất, thành công hay lỗi (tính throttle)
+	lastRefresh time.Time
+	lastAttempt time.Time
 }
 
-// jwk là public key đã parse từ JWKS kèm "alg" mà IdP khai báo (nếu có).
 type jwk struct {
-	key any    // *rsa.PublicKey | *ecdsa.PublicKey | ed25519.PublicKey
-	alg string // rỗng = không ràng buộc thuật toán
+	key any
+	alg string
 }
 
-// NewJWKSVerifier tạo verifier và nạp key lần đầu (fail nếu không lấy được JWKS
-// hoặc cấu hình thuật toán không hợp lệ).
 func NewJWKSVerifier(ctx context.Context, cfg JWKSConfig) (*JWKSVerifier, error) {
 	if cfg.URL == "" {
 		return nil, fmt.Errorf("auth: JWKS URL is required")
@@ -153,8 +123,6 @@ func NewJWKSVerifier(ctx context.Context, cfg JWKSConfig) (*JWKSVerifier, error)
 	return v, nil
 }
 
-// Verify parse + validate token. Bộ key quá KeyTTL được tải lại trước; key chọn
-// theo "kid" trong header, kid lạ thì tải lại JWKS (có throttle) rồi tra lại.
 func (v *JWKSVerifier) Verify(ctx context.Context, tokenStr string) (*Principal, error) {
 	if tokenStr == "" {
 		return nil, apperrors.Unauthorized("UNAUTHENTICATED", "missing access token")
@@ -175,14 +143,12 @@ func (v *JWKSVerifier) keyFunc(ctx context.Context) jwt.Keyfunc {
 		kid, _ := token.Header["kid"].(string)
 		k, ok := v.lookup(kid)
 		if !ok {
-			// kid lạ (thường do IdP vừa xoay key) → tải lại (có throttle) rồi tra lại.
 			v.refreshIf(ctx, v.throttleElapsed)
 			k, ok = v.lookup(kid)
 		}
 		if !ok {
 			return nil, fmt.Errorf("auth: no JWKS key for kid %q", kid)
 		}
-		// IdP khai báo alg cho key → token phải dùng đúng alg đó.
 		if k.alg != "" && k.alg != token.Method.Alg() {
 			return nil, fmt.Errorf("auth: token alg %q does not match JWKS key alg %q", token.Method.Alg(), k.alg)
 		}
@@ -197,7 +163,6 @@ func (v *JWKSVerifier) lookup(kid string) (jwk, bool) {
 		k, ok := v.keys[kid]
 		return k, ok
 	}
-	// Không có kid: nếu chỉ có 1 key thì dùng nó.
 	if len(v.keys) == 1 {
 		for _, k := range v.keys {
 			return k, true
@@ -206,27 +171,20 @@ func (v *JWKSVerifier) lookup(kid string) (jwk, bool) {
 	return jwk{}, false
 }
 
-// times trả mốc tải thành công và mốc thử tải gần nhất.
 func (v *JWKSVerifier) times() (lastRefresh, lastAttempt time.Time) {
 	v.mu.RLock()
 	defer v.mu.RUnlock()
 	return v.lastRefresh, v.lastAttempt
 }
 
-// keysExpired: bộ key quá KeyTTL và đã qua throttle kể từ lần thử gần nhất.
 func (v *JWKSVerifier) keysExpired(lastRefresh, lastAttempt time.Time) bool {
 	return time.Since(lastRefresh) >= v.cfg.KeyTTL && time.Since(lastAttempt) >= v.cfg.RefreshInterval
 }
 
-// throttleElapsed: đã qua RefreshInterval kể từ lần thử tải gần nhất.
 func (v *JWKSVerifier) throttleElapsed(_, lastAttempt time.Time) bool {
 	return time.Since(lastAttempt) >= v.cfg.RefreshInterval
 }
 
-// refreshIf tải lại JWKS khi due đúng. Chỉ một goroutine tải tại một thời điểm;
-// goroutine chờ sau kiểm tra lại due (lần tải vừa xong đã cập nhật mốc) nên
-// không gọi trùng. Lỗi tải không trả ra: bộ key cũ vẫn dùng, kid không có thì
-// keyFunc báo lỗi.
 func (v *JWKSVerifier) refreshIf(ctx context.Context, due func(lastRefresh, lastAttempt time.Time) bool) {
 	if !due(v.times()) {
 		return
@@ -236,12 +194,9 @@ func (v *JWKSVerifier) refreshIf(ctx context.Context, due func(lastRefresh, last
 	if !due(v.times()) {
 		return
 	}
-	// Tách khỏi việc huỷ của request: một client ngắt kết nối không được làm hỏng
-	// lần tải dùng chung (và đốt mất cửa sổ throttle). Hạn do FetchTimeout lo.
 	_ = v.refresh(context.WithoutCancel(ctx))
 }
 
-// refresh tải JWKS và thay bộ key nếu thành công; luôn cập nhật lastAttempt.
 func (v *JWKSVerifier) refresh(ctx context.Context) error {
 	fctx, cancel := context.WithTimeout(ctx, v.cfg.FetchTimeout)
 	defer cancel()
@@ -263,22 +218,18 @@ func (v *JWKSVerifier) refresh(ctx context.Context) error {
 	return err
 }
 
-// rawJWK là một key trong JWKS (RFC 7517/7518/8037), chỉ các trường cần dùng.
 type rawJWK struct {
 	Kty string `json:"kty"`
 	Kid string `json:"kid"`
 	Use string `json:"use"`
 	Alg string `json:"alg"`
-	N   string `json:"n"`   // RSA modulus
-	E   string `json:"e"`   // RSA exponent
-	Crv string `json:"crv"` // EC/OKP curve
+	N   string `json:"n"`
+	E   string `json:"e"`
+	Crv string `json:"crv"`
 	X   string `json:"x"`
 	Y   string `json:"y"`
 }
 
-// fetch tải và parse JWKS. Key không dùng được (kty/curve lạ, use=enc, RSA quá
-// nhỏ, dữ liệu hỏng) bị bỏ qua để một key lỗi không làm hỏng cả bộ; lỗi chỉ khi
-// không còn key nào dùng được.
 func (v *JWKSVerifier) fetch(ctx context.Context) (map[string]jwk, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.cfg.URL, nil)
 	if err != nil {
@@ -314,7 +265,6 @@ func (v *JWKSVerifier) fetch(ctx context.Context) (map[string]jwk, error) {
 	return keys, nil
 }
 
-// parse dựng public key từ JWK theo kty.
 func (r rawJWK) parse() (jwk, error) {
 	if r.Use != "" && r.Use != "sig" {
 		return jwk{}, fmt.Errorf("key use %q is not sig", r.Use)
@@ -339,12 +289,10 @@ func (r rawJWK) parse() (jwk, error) {
 	return jwk{key: key, alg: r.Alg}, nil
 }
 
-// decodeB64URL giải base64url (RFC 7515), chấp nhận cả khi IdP lỡ thêm padding.
 func decodeB64URL(s string) ([]byte, error) {
 	return base64.RawURLEncoding.DecodeString(strings.TrimRight(s, "="))
 }
 
-// rsaPublicKey dựng *rsa.PublicKey từ modulus (n) và exponent (e) base64url.
 func rsaPublicKey(nB64, eB64 string) (*rsa.PublicKey, error) {
 	nBytes, err := decodeB64URL(nB64)
 	if err != nil {
@@ -354,7 +302,6 @@ func rsaPublicKey(nB64, eB64 string) (*rsa.PublicKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("decode exponent: %w", err)
 	}
-	// E thường là 3 byte (AQAB = 65537); giới hạn 4 byte và vừa int32.
 	if len(eBytes) == 0 || len(eBytes) > 4 {
 		return nil, fmt.Errorf("invalid exponent length %d", len(eBytes))
 	}
@@ -372,12 +319,10 @@ func rsaPublicKey(nB64, eB64 string) (*rsa.PublicKey, error) {
 	return &rsa.PublicKey{N: n, E: int(e)}, nil
 }
 
-// ecPublicKey dựng *ecdsa.PublicKey từ toạ độ x/y base64url; kiểm điểm nằm trên
-// curve (ParseUncompressedPublicKey từ chối điểm không hợp lệ).
 func ecPublicKey(crv, xB64, yB64 string) (*ecdsa.PublicKey, error) {
 	var (
 		curve elliptic.Curve
-		size  int // số byte mỗi toạ độ
+		size  int
 	)
 	switch crv {
 	case "P-256":
@@ -400,7 +345,6 @@ func ecPublicKey(crv, xB64, yB64 string) (*ecdsa.PublicKey, error) {
 	if len(x) > size || len(y) > size {
 		return nil, fmt.Errorf("EC coordinate too long for %s", crv)
 	}
-	// Điểm dạng uncompressed: 0x04 || X || Y, mỗi toạ độ pad trái đủ size byte.
 	point := make([]byte, 1+2*size)
 	point[0] = 4
 	copy(point[1+size-len(x):1+size], x)
@@ -408,7 +352,6 @@ func ecPublicKey(crv, xB64, yB64 string) (*ecdsa.PublicKey, error) {
 	return ecdsa.ParseUncompressedPublicKey(curve, point)
 }
 
-// okpPublicKey dựng ed25519.PublicKey từ JWK kty=OKP (RFC 8037).
 func okpPublicKey(crv, xB64 string) (ed25519.PublicKey, error) {
 	if crv != "Ed25519" {
 		return nil, fmt.Errorf("unsupported OKP curve %q", crv)

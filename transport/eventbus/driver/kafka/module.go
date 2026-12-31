@@ -14,22 +14,12 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus"
 )
 
-// clients gom Publisher/Subscriber đã dựng cùng Config dùng cho health check.
 type clients struct {
 	cfg Config
 	pub *Publisher
 	sub *Subscriber
 }
 
-// Module cung cấp eventbus.Publisher + eventbus.Subscriber (driver Kafka) dựng
-// từ *config.AppConfig, đăng ký health checker "eventbus" vào readiness, và đóng
-// cả hai khi shutdown qua lifecycle. Cấu hình TLS/SASL sai → fail startup.
-//
-// Đặt fx wiring ở đây (driver) thay vì ở package eventbus để eventbus core giữ
-// nguyên không phụ thuộc fx/kafka — tránh import cycle.
-//
-// opts cho phép tinh chỉnh Config sau khi map từ AppConfig (vd gán SASL tuỳ biến
-// như AWS MSK IAM).
 func Module(opts ...func(*Config)) fx.Option {
 	return fx.Module("eventbus",
 		fx.Provide(func(lc fx.Lifecycle, cfg *config.AppConfig, log *slog.Logger) (*clients, error) {
@@ -62,8 +52,6 @@ func Module(opts ...func(*Config)) fx.Option {
 	)
 }
 
-// configFromApp map cấu hình eventbus từ AppConfig sang Config của driver, dựng
-// TLS và SASL (mật khẩu hỗ trợ file:/path).
 func configFromApp(cfg *config.AppConfig) (Config, error) {
 	e := cfg.EventBus
 	kc := DefaultConfig()

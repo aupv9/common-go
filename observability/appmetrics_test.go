@@ -7,7 +7,6 @@ import (
 	"github.com/aupv9/common-go/observability"
 )
 
-// Khi observability tắt (no-op global meter) các helper vẫn hoạt động, không panic.
 func TestAppMetricsNoopSafe(t *testing.T) {
 	m := observability.Meter("test-scope")
 

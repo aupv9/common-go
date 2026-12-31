@@ -1,12 +1,3 @@
-// Package observability cấu hình OpenTelemetry cho service: TracerProvider,
-// MeterProvider, propagator (W3C TraceContext + Baggage) và runtime metrics.
-//
-// Khi tắt (Otel.Enabled=false) provider chạy ở chế độ no-op: không exporter,
-// không kết nối collector — service local chạy được mà không cần hạ tầng OTel.
-// Khi bật, export qua OTLP (gRPC hoặc HTTP) tới endpoint trong config.
-//
-// Trace id/span id được bơm vào log qua logger.RegisterContextExtractor nên
-// mọi log record trong một span tự có trace_id/span_id mà không cần code thủ công.
 package observability
 
 import (
@@ -22,38 +13,27 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 )
 
-// Config là cấu hình runtime của observability (map từ config.AppConfig).
 type Config struct {
-	Enabled        bool
-	Endpoint       string  // OTLP endpoint, vd "localhost:4317"
-	Protocol       string  // "grpc" | "http"
-	Insecure       bool    // true = không TLS
-	SampleRatio    float64 // tỉ lệ sample trace 0..1
-	ServiceName    string
-	ServiceVersion string
-	Env            string
-	Headers        map[string]string // header gửi kèm OTLP (vd Authorization)
-	MetricInterval time.Duration     // chu kỳ export metric (0 = mặc định 15s; chỉ dùng khi exporter otlp)
-	// MetricsExporter: "otlp" (mặc định, push) | "prometheus" (expose /metrics
-	// để scrape) | "none" (tắt metrics). Rỗng = "otlp". Traces không bị ảnh hưởng.
+	Enabled         bool
+	Endpoint        string
+	Protocol        string
+	Insecure        bool
+	SampleRatio     float64
+	ServiceName     string
+	ServiceVersion  string
+	Env             string
+	Headers         map[string]string
+	MetricInterval  time.Duration
 	MetricsExporter string
 }
 
-// Provider gom các thành phần OTel đã khởi tạo và hàm shutdown để flush.
 type Provider struct {
-	cfg         Config
-	shutdownFns []func(context.Context) error
-	// promRegistry != nil khi MetricsExporter="prometheus": registry client_golang
-	// mà OTel metrics ghi vào, phục vụ qua MetricsHandler và mở cho service đăng ký
-	// thêm collector qua PrometheusRegisterer.
+	cfg          Config
+	shutdownFns  []func(context.Context) error
 	promRegistry *promclient.Registry
 }
 
-// New khởi tạo OTel theo cfg. Luôn cài propagator W3C (TraceContext + Baggage)
-// làm global. Nếu cfg.Enabled, dựng tracer + meter exporter OTLP và bật runtime
-// metrics; ngược lại để global ở chế độ no-op mặc định của OTel.
 func New(ctx context.Context, cfg Config) (*Provider, error) {
-	// Propagator global — luôn cài để trace context truyền qua HTTP/gRPC headers.
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
 		propagation.TraceContext{},
 		propagation.Baggage{},
@@ -73,7 +53,6 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 		return nil, err
 	}
 	if err := p.setupMetrics(ctx, cfg, res); err != nil {
-		// rollback những gì đã mở trước khi báo lỗi.
 		_ = p.Shutdown(ctx)
 		return nil, err
 	}
@@ -81,7 +60,6 @@ func New(ctx context.Context, cfg Config) (*Provider, error) {
 	return p, nil
 }
 
-// Shutdown flush + đóng mọi exporter/provider đã mở, gọi theo thứ tự ngược.
 func (p *Provider) Shutdown(ctx context.Context) error {
 	var firstErr error
 	for i := len(p.shutdownFns) - 1; i >= 0; i-- {
@@ -93,10 +71,8 @@ func (p *Provider) Shutdown(ctx context.Context) error {
 	return firstErr
 }
 
-// Enabled cho biết observability có thực sự export hay đang no-op.
 func (p *Provider) Enabled() bool { return p.cfg.Enabled }
 
-// buildResource tạo resource OTel mô tả service (name/version/env).
 func buildResource(ctx context.Context, cfg Config) (*resource.Resource, error) {
 	attrs := []attribute.KeyValue{
 		semconv.ServiceName(cfg.ServiceName),

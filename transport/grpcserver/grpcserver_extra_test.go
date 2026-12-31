@@ -59,7 +59,6 @@ func TestStreamInterceptorsRoundTrip(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	// Watch là server-streaming → đi qua stream interceptor chain + wrappedStream.
 	stream, err := grpc_health_v1.NewHealthClient(conn).Watch(ctx, &grpc_health_v1.HealthCheckRequest{})
 	if err != nil {
 		t.Fatalf("Watch: %v", err)

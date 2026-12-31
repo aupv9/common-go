@@ -17,8 +17,6 @@ import (
 	"github.com/aupv9/common-go/transport/httpserver"
 )
 
-// startModule dựng httpserver.Module qua fx với cổng động (cfg có thể chỉnh qua
-// mutate), chờ server sẵn sàng và trả base URL. Shutdown qua t.Cleanup.
 func startModule(t *testing.T, mutate func(*config.AppConfig), opts []httpserver.Option, extra ...fx.Option) string {
 	t.Helper()
 	port := freePort(t)
@@ -67,8 +65,6 @@ func getStatus(t *testing.T, url string) int {
 	return resp.StatusCode
 }
 
-// TestModuleBoots kiểm health endpoint hoạt động và shutdown sạch — bao phủ
-// run/mountRoutes/setupResponseMeta/optionsFromConfig.
 func TestModuleBoots(t *testing.T) {
 	base := startModule(t, nil, nil)
 	for _, path := range []string{"/healthz", "/readyz", "/info"} {
@@ -78,8 +74,6 @@ func TestModuleBoots(t *testing.T) {
 	}
 }
 
-// TestModuleAdminDisabledByDefault: không guard, không WithInsecureAdmin → /admin
-// không được mount (deny-by-default), kể cả PUT đổi log level.
 func TestModuleAdminDisabledByDefault(t *testing.T) {
 	base := startModule(t, nil, nil)
 	if got := getStatus(t, base+"/admin/loglevel"); got != http.StatusNotFound {
@@ -118,9 +112,6 @@ func TestModuleAdminInsecureOptIn(t *testing.T) {
 	}
 }
 
-// TestModuleTrustedProxiesFromConfig: server.trusted_proxies dạng CSV (như khi
-// đi từ env) được tách và áp dụng — request từ 127.0.0.1 (proxy tin cậy) thì
-// ClientIP lấy từ X-Forwarded-For.
 func TestModuleTrustedProxiesFromConfig(t *testing.T) {
 	base := startModule(t,
 		func(c *config.AppConfig) { c.Server.TrustedProxies = []string{"10.0.0.0/8, 127.0.0.1"} },

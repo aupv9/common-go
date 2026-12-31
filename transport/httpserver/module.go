@@ -16,10 +16,6 @@ import (
 	"github.com/aupv9/common-go/tlsconfig"
 )
 
-// Module trả fx.Option cung cấp *Server và *gin.Engine, tự gắn health endpoint,
-// cấu hình response meta (request_id/trace_id) và chạy server theo lifecycle.
-//
-// opts là option bổ sung, áp dụng sau khi đã map từ *config.AppConfig.
 func Module(opts ...Option) fx.Option {
 	return fx.Module("httpserver",
 		fx.Provide(func(cfg *config.AppConfig, log *slog.Logger) (*Server, error) {
@@ -33,7 +29,6 @@ func Module(opts ...Option) fx.Option {
 	)
 }
 
-// optionsFromConfig dịch cấu hình server từ AppConfig sang option httpserver.
 func optionsFromConfig(cfg *config.AppConfig) []Option {
 	mode := gin.ReleaseMode
 	if cfg.App.Env == "local" {
@@ -63,8 +58,6 @@ func optionsFromConfig(cfg *config.AppConfig) []Option {
 	return opts
 }
 
-// setupResponseMeta cấu hình response.Error/OK tự gắn request_id + trace_id vào
-// envelope meta, đọc từ request context (do middleware RequestID/OTel điền).
 func setupResponseMeta() {
 	response.SetMetaFunc(func(r *http.Request) *response.Meta {
 		if r == nil {
@@ -80,9 +73,6 @@ func setupResponseMeta() {
 	})
 }
 
-// traceIDFromContext lấy trace_id từ OTel span context (rỗng nếu không có span
-// hợp lệ). Đặt ở đây vì httpserver phụ thuộc observability/OTel, còn logger thì
-// không — giữ logger độc lập với OTel.
 func traceIDFromContext(ctx context.Context) string {
 	sc := trace.SpanContextFromContext(ctx)
 	if !sc.IsValid() {
@@ -91,9 +81,6 @@ func traceIDFromContext(ctx context.Context) string {
 	return sc.TraceID().String()
 }
 
-// mountRoutes gắn health endpoint + nhóm /admin (loglevel) lên engine. Nhóm
-// /admin deny-by-default: chỉ mount khi có guard (WithAdminGuard) hoặc được mở
-// tường minh (WithInsecureAdmin); ngược lại trả 404.
 func mountRoutes(s *Server, reg *health.Registry, lvl *logger.LevelControl, log *slog.Logger) {
 	e := s.Engine()
 	e.GET("/healthz", gin.WrapF(reg.LivenessHandler()))
@@ -113,15 +100,10 @@ func mountRoutes(s *Server, reg *health.Registry, lvl *logger.LevelControl, log 
 	}
 }
 
-// run gắn vòng đời server vào fx: OnStart serve trong goroutine; OnStop drain
-// (readiness 503 rồi chờ health.drain_delay, xem health.Registry.Drain) rồi
-// graceful shutdown. Khi drain bắt đầu — dù do server này hay server khác trong
-// process (gRPC) — tắt keep-alive để client/LB mở kết nối mới tới pod khác.
 func run(lc fx.Lifecycle, s *Server, reg *health.Registry, log *slog.Logger) {
 	reg.OnDrain(func() { s.http.SetKeepAlivesEnabled(false) })
 	lc.Append(fx.Hook{
 		OnStart: func(_ context.Context) error {
-			// Bind đồng bộ: lỗi cổng → fail startup ngay (không bị nuốt).
 			lis, err := s.Listen()
 			if err != nil {
 				return err

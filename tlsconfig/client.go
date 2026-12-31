@@ -7,26 +7,15 @@ import (
 	"os"
 )
 
-// ClientConfig cấu hình TLS phía client — khi service kết nối tới hệ thống khác
-// (Kafka broker, Redis, API nội bộ...).
 type ClientConfig struct {
-	Enabled bool
-	// CAFile: CA (PEM) để xác minh server. Rỗng = dùng CA hệ thống (đủ cho
-	// dịch vụ managed dùng chứng chỉ công khai như Confluent Cloud, MSK).
-	CAFile string
-	// CertFile/KeyFile: client certificate cho mTLS (tuỳ chọn, phải đi cặp).
-	CertFile string
-	KeyFile  string
-	// ServerName ghi đè hostname dùng cho SNI và kiểm tra chứng chỉ (rỗng = lấy
-	// từ địa chỉ kết nối).
-	ServerName string
-	// InsecureSkipVerify bỏ qua xác minh chứng chỉ server. CHỈ dùng cho dev/test:
-	// kết nối khi đó không chống được man-in-the-middle.
+	Enabled            bool
+	CAFile             string
+	CertFile           string
+	KeyFile            string
+	ServerName         string
 	InsecureSkipVerify bool
 }
 
-// Build trả *tls.Config dựng từ ClientConfig; trả (nil, nil) nếu không Enabled.
-// MinVersion TLS 1.2.
 func (c ClientConfig) Build() (*tls.Config, error) {
 	if !c.Enabled {
 		return nil, nil
@@ -34,7 +23,7 @@ func (c ClientConfig) Build() (*tls.Config, error) {
 	cfg := &tls.Config{
 		MinVersion:         tls.VersionTLS12,
 		ServerName:         c.ServerName,
-		InsecureSkipVerify: c.InsecureSkipVerify, //nolint:gosec // opt-in tường minh, đã cảnh báo ở doc
+		InsecureSkipVerify: c.InsecureSkipVerify, //nolint:gosec
 	}
 
 	if c.CAFile != "" {

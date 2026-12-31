@@ -13,17 +13,15 @@ import (
 	"text/template"
 )
 
-// commonModule là module path của chính thư viện này; service được scaffold sẽ import nó.
 const commonModule = "github.com/aupv9/common-go"
 
 //go:embed all:templates
 var templatesFS embed.FS
 
-// serviceData là dữ liệu truyền vào template khi render.
 type serviceData struct {
-	Name         string // tên service (vd "order-service")
-	Module       string // go module path của service mới
-	CommonModule string // module path của common-go
+	Name         string
+	Module       string
+	CommonModule string
 	HTTP         bool
 	Postgres     bool
 	Cache        bool
@@ -31,7 +29,6 @@ type serviceData struct {
 	EventBus     bool
 }
 
-// runNew xử lý lệnh `common-go new <name> [flags]`.
 func runNew(args []string) error {
 	fs := flag.NewFlagSet("new", flag.ExitOnError)
 	var (
@@ -57,9 +54,6 @@ Ví dụ:
   common-go new order-service --module github.com/acme/order-service --postgres --cache
 `)
 	}
-	// Cho phép viết tên trước flag (vd `new order-service --postgres`): tách
-	// positional dẫn đầu ra trước rồi mới Parse phần còn lại (flag.Parse dừng ở
-	// non-flag đầu tiên).
 	var name string
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		name = args[0]
@@ -110,8 +104,6 @@ Ví dụ:
 	return nil
 }
 
-// renderTemplates duyệt cây templates/, render từng file và ghi vào out/ với
-// cấu trúc thư mục tương ứng (bỏ đuôi ".tmpl").
 func renderTemplates(out string, data serviceData) error {
 	return fs.WalkDir(templatesFS, "templates", func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -144,7 +136,6 @@ func renderTemplates(out string, data serviceData) error {
 		}
 
 		out := buf.Bytes()
-		// Đảm bảo file .go luôn gofmt-sạch bất kể whitespace trong template.
 		if strings.HasSuffix(dest, ".go") {
 			formatted, ferr := format.Source(out)
 			if ferr != nil {
@@ -172,7 +163,6 @@ func printNextSteps(out string, data serviceData) {
 	fmt.Println("  curl localhost:8080/api/v1/ping")
 }
 
-// validName cho phép chữ thường, số và dấu '-' (không bắt đầu/kết thúc bằng '-').
 func validName(s string) bool {
 	if s == "" || s[0] == '-' || s[len(s)-1] == '-' {
 		return false

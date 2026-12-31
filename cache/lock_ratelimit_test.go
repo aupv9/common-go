@@ -17,8 +17,6 @@ func TestLockAccessors(t *testing.T) {
 	}
 }
 
-// limiterIface khớp middleware.Limiter — kiểm RedisLimiter thoả mãn ở compile-time
-// mà không import middleware (tránh phụ thuộc chéo).
 type limiterIface interface {
 	Allow(ctx context.Context, key string) (bool, error)
 }
@@ -38,14 +36,12 @@ func TestNewRedisLimiterDefaultPrefix(t *testing.T) {
 	}
 }
 
-// TestFenceKeySameSlot: key bộ đếm fencing phải cùng hash slot với key lock
-// (Redis Cluster từ chối script đụng nhiều slot).
 func TestFenceKeySameSlot(t *testing.T) {
 	cases := map[string]string{
-		"orders:lock":        "{orders:lock}:fence", // slot("{orders:lock}…") = slot("orders:lock")
+		"orders:lock":        "{orders:lock}:fence",
 		"{tenant-1}:lock":    "{tenant-1}:lock:fence",
 		"jobs:{daily}:lock":  "jobs:{daily}:lock:fence",
-		"empty-tag:{}:lock":  "{empty-tag:{}:lock}:fence", // "{}" rỗng không phải hash tag
+		"empty-tag:{}:lock":  "{empty-tag:{}:lock}:fence",
 		"no-close:{abc:lock": "{no-close:{abc:lock}:fence",
 	}
 	for key, want := range cases {
@@ -60,7 +56,6 @@ func TestFenceKeySameSlot(t *testing.T) {
 	}
 }
 
-// hashSlotKey trả phần của key mà Redis Cluster dùng để tính slot.
 func hashSlotKey(key string) string {
 	if i := strings.IndexByte(key, '{'); i >= 0 {
 		if j := strings.IndexByte(key[i+1:], '}'); j > 0 {

@@ -26,7 +26,7 @@ func TestToStatusByKind(t *testing.T) {
 		{apperrors.Conflict("C", "m"), codes.Aborted},
 		{apperrors.Unavailable("C", "m"), codes.Unavailable},
 		{apperrors.Internal("C", "m"), codes.Internal},
-		{stderrors.New("plain"), codes.Internal}, // non-AppError → Internal
+		{stderrors.New("plain"), codes.Internal},
 		{context.Canceled, codes.Canceled},
 		{fmt.Errorf("query: %w", context.DeadlineExceeded), codes.DeadlineExceeded},
 	}
@@ -56,8 +56,6 @@ func errorInfo(t *testing.T, st *status.Status) *errdetails.ErrorInfo {
 	return nil
 }
 
-// TestToStatusCarriesCodeAndMetadata: Code và Metadata của AppError đi kèm
-// status (ErrorInfo), như error body của HTTP — trước đây bị bỏ.
 func TestToStatusCarriesCodeAndMetadata(t *testing.T) {
 	err := apperrors.NotFound("ORDER_NOT_FOUND", "order not found").
 		WithMetadata("order_id", "o-1").
@@ -83,9 +81,6 @@ func TestToStatusCarriesCodeAndMetadata(t *testing.T) {
 	}
 }
 
-// TestToStatusPrefersAppErrorOverWrappedStatus: AppError bọc lỗi gRPC của tầng
-// dưới → map theo AppError; không trả status tầng dưới và không lộ chuỗi lỗi nội
-// bộ ra client.
 func TestToStatusPrefersAppErrorOverWrappedStatus(t *testing.T) {
 	downstream := status.Error(codes.NotFound, "row 42 missing in table users_internal")
 	err := apperrors.Wrap(downstream, apperrors.KindUnavailable, "PROFILE_UNAVAILABLE", "profile service unavailable")
@@ -99,8 +94,6 @@ func TestToStatusPrefersAppErrorOverWrappedStatus(t *testing.T) {
 	}
 }
 
-// TestToStatusKeepsDownstreamStatus: status trả thẳng (hoặc được wrap bằng
-// fmt.Errorf) được giữ nguyên — kể cả message gốc, không kèm phần wrap nội bộ.
 func TestToStatusKeepsDownstreamStatus(t *testing.T) {
 	plain := status.Error(codes.ResourceExhausted, "quota exceeded")
 	wrapped := fmt.Errorf("call billing for tenant secret-tenant: %w", plain)
@@ -122,8 +115,6 @@ func TestToStatusHidesInternalDetails(t *testing.T) {
 	}
 }
 
-// TestErrorFromStatusRoundTrip: AppError → status → AppError giữ Kind, Code,
-// Message, Metadata (dạng chuỗi) cho cả 7 Kind.
 func TestErrorFromStatusRoundTrip(t *testing.T) {
 	for kind := range codeByKind {
 		in := apperrors.New(kind, "SOME_CODE", "msg").WithMetadata("k", "v")

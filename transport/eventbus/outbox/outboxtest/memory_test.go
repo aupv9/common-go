@@ -7,7 +7,6 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus/outbox/outboxtest"
 )
 
-// TestMemoryStoreContract: bản tham chiếu phải pass chính bộ hợp đồng của nó.
 func TestMemoryStoreContract(t *testing.T) {
 	outboxtest.RunStoreContract(t, func(t *testing.T) outboxtest.Harness {
 		s := outboxtest.NewMemoryStore()

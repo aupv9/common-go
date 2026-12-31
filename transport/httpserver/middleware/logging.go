@@ -10,8 +10,6 @@ import (
 	"github.com/aupv9/common-go/logger"
 )
 
-// sensitiveQueryKeys là các query param sẽ bị che giá trị khi log access (tránh
-// rò token/secret nằm trong URL). So khớp không phân biệt hoa thường.
 var sensitiveQueryKeys = map[string]struct{}{
 	"token":         {},
 	"access_token":  {},
@@ -25,11 +23,6 @@ var sensitiveQueryKeys = map[string]struct{}{
 	"code":          {},
 }
 
-// AccessLog ghi một dòng log có cấu trúc cho mỗi request sau khi xử lý xong:
-// method, path, status, latency, client ip, kích thước response. Level theo
-// status: 5xx → error, 4xx → warn, còn lại → info.
-//
-// skip chứa các path bỏ qua không log (vd health endpoint) để tránh nhiễu.
 func AccessLog(skip ...string) gin.HandlerFunc {
 	skipSet := make(map[string]struct{}, len(skip))
 	for _, p := range skip {
@@ -77,8 +70,6 @@ func AccessLog(skip ...string) gin.HandlerFunc {
 	}
 }
 
-// redactQuery che giá trị các param nhạy cảm trong query string. Nếu query
-// không parse được thì trả "[redacted]" cho an toàn.
 func redactQuery(raw string) string {
 	values, err := url.ParseQuery(raw)
 	if err != nil {
@@ -99,7 +90,6 @@ func redactQuery(raw string) string {
 	return values.Encode()
 }
 
-// lowerASCII hạ thường nhanh (tránh import strings cho một chỗ nóng).
 func lowerASCII(s string) string {
 	b := []byte(s)
 	for i, c := range b {
@@ -110,7 +100,6 @@ func lowerASCII(s string) string {
 	return string(b)
 }
 
-// toAttrs ép []any (toàn slog.Attr) về []slog.Attr cho LogAttrs.
 func toAttrs(in []any) []slog.Attr {
 	out := make([]slog.Attr, 0, len(in))
 	for _, v := range in {

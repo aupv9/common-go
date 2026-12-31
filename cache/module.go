@@ -14,10 +14,6 @@ import (
 	"github.com/aupv9/common-go/tlsconfig"
 )
 
-// Module cung cấp redis.UniversalClient dựng từ *config.AppConfig: tạo + ping
-// lúc khởi động (fail fast), đăng ký health checker, đóng client khi shutdown.
-//
-// opts là option bổ sung áp lên Config sau khi map từ AppConfig.
 func Module(opts ...func(*Config)) fx.Option {
 	return fx.Module("cache",
 		fx.Provide(func(lc fx.Lifecycle, cfg *config.AppConfig, log *slog.Logger) (redis.UniversalClient, error) {
@@ -50,7 +46,6 @@ func Module(opts ...func(*Config)) fx.Option {
 	)
 }
 
-// startupTimeout trả timeout khởi tạo lúc start (gấp đôi dialTimeout, tối thiểu 10s).
 func startupTimeout(dialTimeout time.Duration) time.Duration {
 	d := dialTimeout * 2
 	if d < 10*time.Second {
@@ -59,9 +54,6 @@ func startupTimeout(dialTimeout time.Duration) time.Duration {
 	return d
 }
 
-// configFromApp map cấu hình cache từ AppConfig sang Config của package. Addrs
-// nhận cả dạng CSV từ env (APP_CACHE__ADDRS="h1:6379,h2:6379"); mật khẩu hỗ trợ
-// file:/path. Cấu hình TLS sai → lỗi (fail startup).
 func configFromApp(cfg *config.AppConfig) (Config, error) {
 	c := cfg.Cache
 	tlsCfg, err := tlsconfig.ClientConfig{

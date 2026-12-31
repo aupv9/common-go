@@ -43,7 +43,6 @@ func TestHandleWithRetryExhausts(t *testing.T) {
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("err = %v, want %v", err, wantErr)
 	}
-	// 1 lần đầu + 2 retry = 3.
 	if calls != 3 {
 		t.Errorf("calls = %d, want 3", calls)
 	}
@@ -52,7 +51,7 @@ func TestHandleWithRetryExhausts(t *testing.T) {
 func TestHandleWithRetryStopsOnCanceledContext(t *testing.T) {
 	s := &Subscriber{cfg: Config{RetryMax: 5, RetryBackoff: time.Second}}
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // huỷ ngay
+	cancel()
 
 	var calls int
 	h := func(_ context.Context, _ eventbus.Message) error {
@@ -61,7 +60,6 @@ func TestHandleWithRetryStopsOnCanceledContext(t *testing.T) {
 	}
 
 	_ = s.handleWithRetry(ctx, eventbus.Message{}, h)
-	// Lần đầu chạy, rồi sleep thấy ctx huỷ → dừng. calls = 1.
 	if calls != 1 {
 		t.Errorf("calls = %d, want 1 (stop on canceled ctx)", calls)
 	}

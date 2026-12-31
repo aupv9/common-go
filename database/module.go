@@ -12,13 +12,6 @@ import (
 	"github.com/aupv9/common-go/health"
 )
 
-// Module cung cấp *pgxpool.Pool dựng từ *config.AppConfig:
-//   - tạo pool + ping lúc khởi động (fail fast nếu DB không sẵn sàng);
-//   - (tuỳ config) chạy migration "up" trước khi pool phục vụ;
-//   - đăng ký health checker vào readiness;
-//   - đóng pool khi shutdown.
-//
-// opts là option bổ sung áp lên Config sau khi map từ AppConfig.
 func Module(opts ...func(*Config)) fx.Option {
 	return fx.Module("database",
 		fx.Provide(func(lc fx.Lifecycle, cfg *config.AppConfig, log *slog.Logger) (*pgxpool.Pool, error) {
@@ -27,7 +20,6 @@ func Module(opts ...func(*Config)) fx.Option {
 				o(&c)
 			}
 
-			// Migration chạy trước khi mở pool phục vụ (dùng DSN trực tiếp).
 			if cfg.Database.MigrateOnStart {
 				log.Info("running database migrations", slog.String("path", cfg.Database.MigrationsPath))
 				if err := Migrate(c.DSNString(), cfg.Database.MigrationsPath); err != nil {
@@ -35,7 +27,6 @@ func Module(opts ...func(*Config)) fx.Option {
 				}
 			}
 
-			// Bound việc khởi tạo + ping pool bằng một timeout startup tường minh.
 			startCtx, cancel := context.WithTimeout(context.Background(), startupTimeout(c.ConnectTimeout))
 			defer cancel()
 			pool, err := New(startCtx, c)
@@ -52,15 +43,12 @@ func Module(opts ...func(*Config)) fx.Option {
 			})
 			return pool, nil
 		}),
-		// Đăng ký health checker vào registry (eager qua Invoke).
 		fx.Invoke(func(reg *health.Registry, pool *pgxpool.Pool) {
 			reg.Register(NewChecker(pool, "database"))
 		}),
 	)
 }
 
-// startupTimeout trả timeout cho việc khởi tạo lúc start: ưu tiên gấp đôi
-// connectTimeout (để cả connect + ping kịp), tối thiểu 10s.
 func startupTimeout(connectTimeout time.Duration) time.Duration {
 	d := connectTimeout * 2
 	if d < 10*time.Second {
@@ -69,7 +57,6 @@ func startupTimeout(connectTimeout time.Duration) time.Duration {
 	return d
 }
 
-// configFromApp map cấu hình DB từ AppConfig sang Config của package.
 func configFromApp(cfg *config.AppConfig) Config {
 	d := cfg.Database
 	return Config{

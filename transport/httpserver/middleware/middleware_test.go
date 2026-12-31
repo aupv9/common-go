@@ -57,7 +57,6 @@ func TestRecoveryReturns500NoLeak(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "INTERNAL") {
 		t.Errorf("expected INTERNAL error code, got %s", rec.Body.String())
 	}
-	// Stack được log server-side.
 	if !strings.Contains(buf.String(), "panic") {
 		t.Errorf("expected panic logged server-side")
 	}

@@ -17,25 +17,17 @@ import (
 	"go.opentelemetry.io/otel/sdk/resource"
 )
 
-// setupMetrics dựng MeterProvider theo exporter đã chọn, đặt làm global và bật
-// runtime metrics (Go runtime: GC, goroutine, memory...).
-//
-//   - "otlp" (mặc định): periodic reader push tới OTLP endpoint (như trước).
-//   - "prometheus": expose registry client_golang qua MetricsHandler để scrape,
-//     KHÔNG push đi đâu.
-//   - "none": không dựng metrics (traces vẫn chạy).
 func (p *Provider) setupMetrics(ctx context.Context, cfg Config, res *resource.Resource) error {
 	switch normalizeMetricsExporter(cfg.MetricsExporter) {
 	case "none":
 		return nil
 	case "prometheus":
 		return p.setupPrometheusMetrics(res)
-	default: // "otlp"
+	default:
 		return p.setupOTLPMetrics(ctx, cfg, res)
 	}
 }
 
-// normalizeMetricsExporter quy giá trị rỗng/không hợp lệ về "otlp".
 func normalizeMetricsExporter(v string) string {
 	switch v {
 	case "prometheus":
@@ -47,7 +39,6 @@ func normalizeMetricsExporter(v string) string {
 	}
 }
 
-// setupOTLPMetrics dựng periodic reader + OTLP exporter (push).
 func (p *Provider) setupOTLPMetrics(ctx context.Context, cfg Config, res *resource.Resource) error {
 	exp, err := newMetricExporter(ctx, cfg)
 	if err != nil {
@@ -70,8 +61,6 @@ func (p *Provider) setupOTLPMetrics(ctx context.Context, cfg Config, res *resour
 	return p.startRuntimeMetrics()
 }
 
-// setupPrometheusMetrics dựng MeterProvider với reader kiểu prometheus (pull) ghi
-// vào một registry client_golang riêng — phục vụ qua MetricsHandler (không push).
 func (p *Provider) setupPrometheusMetrics(res *resource.Resource) error {
 	reg := promclient.NewRegistry()
 	exp, err := otelprom.New(otelprom.WithRegisterer(reg))
@@ -90,7 +79,6 @@ func (p *Provider) setupPrometheusMetrics(res *resource.Resource) error {
 	return p.startRuntimeMetrics()
 }
 
-// startRuntimeMetrics bật runtime metrics trên global MeterProvider vừa set.
 func (p *Provider) startRuntimeMetrics() error {
 	if err := runtime.Start(runtime.WithMinimumReadMemStatsInterval(15 * time.Second)); err != nil {
 		return fmt.Errorf("observability: start runtime metrics: %w", err)
@@ -98,13 +86,6 @@ func (p *Provider) startRuntimeMetrics() error {
 	return nil
 }
 
-// MetricsHandler trả HTTP handler phục vụ metrics dạng Prometheus text khi
-// MetricsExporter="prometheus"; trả nil ở các chế độ khác (otlp/none) để caller
-// biết không có gì để mount.
-//
-//	if h := provider.MetricsHandler(); h != nil {
-//	    mux.Handle("/metrics", h)
-//	}
 func (p *Provider) MetricsHandler() http.Handler {
 	if p.promRegistry == nil {
 		return nil
@@ -112,9 +93,6 @@ func (p *Provider) MetricsHandler() http.Handler {
 	return promhttp.HandlerFor(p.promRegistry, promhttp.HandlerOpts{})
 }
 
-// PrometheusRegisterer trả registry để service đăng ký thêm collector (vd metric
-// hand-rolled) vào CÙNG endpoint /metrics với OTel metrics; nil nếu không ở chế
-// độ prometheus.
 func (p *Provider) PrometheusRegisterer() promclient.Registerer {
 	if p.promRegistry == nil {
 		return nil
@@ -122,7 +100,6 @@ func (p *Provider) PrometheusRegisterer() promclient.Registerer {
 	return p.promRegistry
 }
 
-// newMetricExporter chọn exporter theo protocol (grpc mặc định).
 func newMetricExporter(ctx context.Context, cfg Config) (metric.Exporter, error) {
 	switch cfg.Protocol {
 	case "http":
@@ -134,7 +111,7 @@ func newMetricExporter(ctx context.Context, cfg Config) (metric.Exporter, error)
 			opts = append(opts, otlpmetrichttp.WithHeaders(cfg.Headers))
 		}
 		return otlpmetrichttp.New(ctx, opts...)
-	default: // grpc
+	default:
 		opts := []otlpmetricgrpc.Option{otlpmetricgrpc.WithEndpoint(cfg.Endpoint)}
 		if cfg.Insecure {
 			opts = append(opts, otlpmetricgrpc.WithInsecure())

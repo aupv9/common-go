@@ -1,9 +1,5 @@
 //go:build integration
 
-// Integration test cho driver Kafka — chạy với broker thật.
-//
-//	docker run -d --rm -p 9092:9092 apache/kafka:3.9.0
-//	TEST_KAFKA_BROKERS="localhost:9092" go test -tags integration ./transport/eventbus/driver/kafka/...
 package kafka_test
 
 import (
@@ -34,7 +30,6 @@ func testBrokers(t *testing.T) []string {
 	return brokers
 }
 
-// createTopics tạo topic (1 partition) qua controller; topic trùng tên được bỏ qua.
 func createTopics(t *testing.T, broker string, topics ...string) {
 	t.Helper()
 	conn, err := kafkago.Dial("tcp", broker)
@@ -66,8 +61,6 @@ func uniqueName(prefix string) string {
 
 func discardLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-// TestPublishLatency: Publish đồng bộ không còn chờ ~1s gom batch (BatchTimeout
-// mặc định của kafka-go). 20 lần publish tuần tự trước đây mất ~20s.
 func TestPublishLatency(t *testing.T) {
 	brokers := testBrokers(t)
 	topic := uniqueName("latency")
@@ -94,8 +87,6 @@ func TestPublishLatency(t *testing.T) {
 	}
 }
 
-// TestConsumerPanicGoesToDLQ: handler panic không làm sập process; message đi
-// DLQ, message trước/sau vẫn được xử lý.
 func TestConsumerPanicGoesToDLQ(t *testing.T) {
 	brokers := testBrokers(t)
 	topic := uniqueName("orders")
@@ -162,9 +153,6 @@ func TestConsumerPanicGoesToDLQ(t *testing.T) {
 	}
 }
 
-// TestAsyncRetryWaitsBetweenAttempts: với broker thật, message lỗi đi qua
-// retry-topic và mỗi lần xử lý lại cách lần trước ít nhất AsyncRetryDelay; lần
-// thứ ba thành công nên không vào DLQ.
 func TestAsyncRetryWaitsBetweenAttempts(t *testing.T) {
 	brokers := testBrokers(t)
 	topic := uniqueName("payments")
@@ -214,7 +202,7 @@ func TestAsyncRetryWaitsBetweenAttempts(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	time.Sleep(2 * delay) // không có lần gọi thừa sau khi đã thành công
+	time.Sleep(2 * delay)
 
 	mu.Lock()
 	defer mu.Unlock()

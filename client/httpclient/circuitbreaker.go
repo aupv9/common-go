@@ -7,20 +7,14 @@ import (
 	"github.com/sony/gobreaker/v2"
 )
 
-// CircuitBreakerConfig cấu hình circuit breaker cho client.
 type CircuitBreakerConfig struct {
-	Name string
-	// MaxRequests: số request cho qua khi ở trạng thái half-open.
-	MaxRequests uint32
-	// Interval: chu kỳ reset bộ đếm khi đang closed (0 = không reset định kỳ).
-	Interval time.Duration
-	// Timeout: thời gian ở open trước khi chuyển half-open.
-	Timeout time.Duration
-	// ConsecutiveFailures: số lỗi liên tiếp để trip (mở mạch).
+	Name                string
+	MaxRequests         uint32
+	Interval            time.Duration
+	Timeout             time.Duration
 	ConsecutiveFailures uint32
 }
 
-// DefaultCircuitBreakerConfig trả cấu hình mặc định hợp lý.
 func DefaultCircuitBreakerConfig() CircuitBreakerConfig {
 	return CircuitBreakerConfig{
 		Name:                "httpclient",
@@ -31,9 +25,6 @@ func DefaultCircuitBreakerConfig() CircuitBreakerConfig {
 	}
 }
 
-// cbTransport bọc một RoundTripper bằng circuit breaker. Chỉ lỗi transport (kết
-// nối hỏng/timeout) tính là thất bại; response 5xx KHÔNG tự tính là lỗi (dùng
-// retryPolicy/handler để xử lý) — tránh mở mạch vì lỗi nghiệp vụ phía server.
 type cbTransport struct {
 	base http.RoundTripper
 	cb   *gobreaker.CircuitBreaker[*http.Response]
@@ -51,9 +42,7 @@ func newCBTransport(base http.RoundTripper, cfg CircuitBreakerConfig) *cbTranspo
 	}
 	return &cbTransport{
 		base: base,
-		// bodyclose báo nhầm ở type argument *http.Response: breaker chỉ chuyển
-		// response cho caller của RoundTrip, caller đóng body.
-		cb: gobreaker.NewCircuitBreaker[*http.Response](settings), //nolint:bodyclose
+		cb:   gobreaker.NewCircuitBreaker[*http.Response](settings), //nolint:bodyclose
 	}
 }
 

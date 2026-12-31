@@ -1,8 +1,3 @@
-// Command {{.Name}} là service được scaffold bằng common-go.
-//
-// Toàn bộ wiring nằm trong main(): foundation.Core() cấp config/logger/
-// observability/health; foundation.WithHTTP() cấp gin engine + middleware
-// chuẩn + health endpoint + graceful shutdown.
 package main
 
 import (
@@ -14,22 +9,22 @@ import (
 
 func main() {
 	fx.New(
-		foundation.Core(),     // config + logger + observability + health
-		foundation.WithHTTP(), // gin engine + middleware chuẩn + health endpoint
+		foundation.Core(),
+		foundation.WithHTTP(),
 {{- if .Postgres}}
-		foundation.WithPostgres(), // *pgxpool.Pool + migration + health checker
+		foundation.WithPostgres(),
 {{- end}}
 {{- if .Cache}}
-		foundation.WithCache(), // redis.UniversalClient + health checker
+		foundation.WithCache(),
 {{- end}}
 {{- if .GRPC}}
-		foundation.WithGRPC(), // grpc.Server + interceptor + health + reflection
+		foundation.WithGRPC(),
 {{- end}}
 {{- if .EventBus}}
-		foundation.WithEventBus(), // Kafka publisher/subscriber + DLQ + trace
+		foundation.WithEventBus(),
 {{- end}}
 
 		fx.Provide(handler.New),
-		fx.Invoke(internal.Register), // gắn route nghiệp vụ
+		fx.Invoke(internal.Register),
 	).Run()
 }

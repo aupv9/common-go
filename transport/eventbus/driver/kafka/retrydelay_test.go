@@ -16,8 +16,6 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus"
 )
 
-// loopback là "broker" trong bộ nhớ: Publish đẩy message vào kênh của topic,
-// reader của topic đó đọc ra — đủ để chạy trọn vòng topic → retry-topic → DLQ.
 type loopback struct {
 	mu     sync.Mutex
 	topics map[string]chan kafkago.Message
@@ -47,7 +45,6 @@ func (l *loopback) Publish(_ context.Context, topic string, msg eventbus.Message
 
 func (l *loopback) Close() error { return nil }
 
-// chanReader đọc message từ một kênh của loopback.
 type chanReader struct {
 	ch     chan kafkago.Message
 	closed chan struct{}
@@ -72,7 +69,6 @@ func (r *chanReader) Close() error {
 	return nil
 }
 
-// closeWithin gọi Close và fail nếu Close không trả về trong d.
 func closeWithin(t *testing.T, s *Subscriber, d time.Duration) {
 	t.Helper()
 	done := make(chan struct{})
@@ -87,10 +83,6 @@ func closeWithin(t *testing.T, s *Subscriber, d time.Duration) {
 	}
 }
 
-// TestAsyncRetryIsDelayed: chạy trọn vòng topic → retry-topic → DLQ với handler
-// luôn lỗi. Mỗi lần xử lý lại phải cách lần trước ít nhất AsyncRetryDelay —
-// trước đây retry-topic được đọc lại ngay nên RetryMax lần thử cháy hết trong
-// vài mili giây (vòng lặp nóng) và message vào DLQ trước khi sự cố kịp qua.
 func TestAsyncRetryIsDelayed(t *testing.T) {
 	const delay = 150 * time.Millisecond
 	lb := newLoopback()
@@ -132,7 +124,6 @@ func TestAsyncRetryIsDelayed(t *testing.T) {
 	if len(calls) != 3 {
 		t.Fatalf("handler called %d times, want 3 (1 + RetryMax 2)", len(calls))
 	}
-	// UnixMilli làm tròn xuống tới 1ms → chừa sai số nhỏ.
 	for i := 1; i < len(calls); i++ {
 		if gap := calls[i].Sub(calls[i-1]); gap < delay-5*time.Millisecond {
 			t.Errorf("retry %d ran %v after the previous attempt, want >= %v", i, gap, delay)
@@ -140,8 +131,6 @@ func TestAsyncRetryIsDelayed(t *testing.T) {
 	}
 }
 
-// TestRouteFailedSetsRetryNotBefore: message đẩy sang retry-topic mang hạn xử lý
-// lại = bây giờ + AsyncRetryDelay.
 func TestRouteFailedSetsRetryNotBefore(t *testing.T) {
 	pub := &fakePublisher{}
 	s := newSubForTest(Config{AsyncRetry: true, RetryMax: 3, AsyncRetryDelay: 10 * time.Second}, pub)
@@ -184,9 +173,6 @@ func TestRetryWait(t *testing.T) {
 	}
 }
 
-// TestCloseInterruptsRetryWait: Close không bị giữ lại bởi message đang chờ tới
-// hạn retry (kể cả khi ctx của Subscribe không bao giờ huỷ); message đó không
-// được xử lý và không commit — giao lại sau restart.
 func TestCloseInterruptsRetryWait(t *testing.T) {
 	m := msgAt(1, "o-1")
 	m.msg.Headers = toKafkaHeaders(map[string]string{retryNotBeforeHeader: strconv.FormatInt(time.Now().Add(time.Hour).UnixMilli(), 10)})
@@ -212,11 +198,9 @@ func TestCloseInterruptsRetryWait(t *testing.T) {
 	}
 }
 
-// TestCloseStopsRouteRetry: đẩy DLQ lỗi mãi mà Close được gọi (ctx không huỷ) →
-// Close vẫn trả về, message không commit. Trước đây Close treo vô hạn.
 func TestCloseStopsRouteRetry(t *testing.T) {
 	r := newFakeReader(msgAt(1, "bad"))
-	pub := &syncPublisher{failFirst: -1, log: &eventLog{}} // luôn lỗi
+	pub := &syncPublisher{failFirst: -1, log: &eventLog{}}
 	s := newTestSubscriber(Config{DLQEnabled: true}, r, pub)
 	_ = s.Subscribe(context.Background(), "orders", "g", func(context.Context, eventbus.Message) error { return errors.New("fail") })
 
@@ -227,8 +211,6 @@ func TestCloseStopsRouteRetry(t *testing.T) {
 	}
 }
 
-// TestCloseDuringInlineRetryDoesNotRoute: shutdown giữa các lần retry inline →
-// không đẩy DLQ (message chưa được thử đủ), không commit.
 func TestCloseDuringInlineRetryDoesNotRoute(t *testing.T) {
 	r := newFakeReader(msgAt(1, "o-1"))
 	pub := &syncPublisher{log: &eventLog{}}

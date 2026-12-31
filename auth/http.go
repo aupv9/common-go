@@ -7,9 +7,6 @@ import (
 	"github.com/aupv9/common-go/response"
 )
 
-// Middleware xác thực request HTTP: rút Bearer token, Verify, gắn Principal vào
-// context. Path trong skipPaths được bỏ qua (vd health endpoint). Lỗi xác thực
-// → 401 qua response envelope.
 func Middleware(v Verifier, skipPaths ...string) gin.HandlerFunc {
 	skip := make(map[string]struct{}, len(skipPaths))
 	for _, p := range skipPaths {
@@ -36,8 +33,6 @@ func Middleware(v Verifier, skipPaths ...string) gin.HandlerFunc {
 	}
 }
 
-// RequireScopes trả middleware đảm bảo principal có ĐỦ tất cả scope cho trước.
-// Phải đặt SAU Middleware. Thiếu xác thực → 401; thiếu scope → 403.
 func RequireScopes(scopes ...string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p, ok := FromContext(c.Request.Context())

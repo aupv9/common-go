@@ -22,14 +22,12 @@ func TestCircuitBreakerOpens(t *testing.T) {
 		}),
 	)
 
-	// Địa chỉ không định tuyến → lỗi transport mỗi lần gọi.
 	const dead = "http://127.0.0.1:1/x"
 
 	var lastErr error
 	for i := 0; i < 5; i++ {
 		_, lastErr = cli.Get(dead)
 	}
-	// Sau >=3 lỗi liên tiếp, mạch mở → lỗi ErrOpenState.
 	if !errors.Is(lastErr, gobreaker.ErrOpenState) {
 		t.Fatalf("last error = %v, want ErrOpenState (circuit open)", lastErr)
 	}

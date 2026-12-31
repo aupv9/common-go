@@ -15,8 +15,6 @@ import (
 	apperrors "github.com/aupv9/common-go/errors"
 )
 
-// codeByKind map errors.Kind sang gRPC code. Mapping đặt ở đây (không trong
-// package errors) để giữ errors là package lá chỉ phụ thuộc stdlib.
 var codeByKind = map[apperrors.Kind]codes.Code{
 	apperrors.KindInvalid:      codes.InvalidArgument,
 	apperrors.KindNotFound:     codes.NotFound,
@@ -27,9 +25,6 @@ var codeByKind = map[apperrors.Kind]codes.Code{
 	apperrors.KindInternal:     codes.Internal,
 }
 
-// kindByCode là chiều ngược (phía client): mọi code gRPC → Kind gần nhất. Bảy
-// code ở codeByKind map ngược về đúng Kind ban đầu; code không có ở đây →
-// KindInternal.
 var kindByCode = map[codes.Code]apperrors.Kind{
 	codes.InvalidArgument:    apperrors.KindInvalid,
 	codes.OutOfRange:         apperrors.KindInvalid,
@@ -44,23 +39,10 @@ var kindByCode = map[codes.Code]apperrors.Kind{
 	codes.DeadlineExceeded:   apperrors.KindUnavailable,
 }
 
-// toStatus chuyển một error bất kỳ sang *status.Status, theo thứ tự ưu tiên:
-//
-//  1. AppError (ở bất kỳ đâu trong chuỗi lỗi): code theo Kind, message là
-//     Message; Code và Metadata đi kèm dưới dạng chi tiết errdetails.ErrorInfo
-//     (Reason = Code, Domain = domain) — giống error body của HTTP;
-//  2. lỗi đã là gRPC status (vd trả từ tầng dưới): giữ nguyên status gốc;
-//  3. context.Canceled / DeadlineExceeded: Canceled / DeadlineExceeded;
-//  4. còn lại: Internal với message chung (không lộ chi tiết nội bộ).
-//
-// Trả nil nếu err nil.
 func toStatus(err error, domain string) *status.Status {
 	if err == nil {
 		return nil
 	}
-	// AppError xét trước: nếu kiểm status trước, một AppError bọc lỗi gRPC của
-	// tầng dưới (Cause) sẽ bị thay bằng status của tầng dưới, kèm message là
-	// err.Error() của cả chuỗi — làm lộ chi tiết nội bộ ra client.
 	if ae, ok := apperrors.As(err); ok {
 		return appErrorStatus(ae, domain)
 	}
@@ -79,8 +61,6 @@ func toStatus(err error, domain string) *status.Status {
 	return appErrorStatus(apperrors.From(err), domain)
 }
 
-// appErrorStatus dựng status cho một AppError, đính ErrorInfo mang Code và
-// Metadata.
 func appErrorStatus(ae *apperrors.AppError, domain string) *status.Status {
 	code, ok := codeByKind[ae.Kind]
 	if !ok {
@@ -97,9 +77,6 @@ func appErrorStatus(ae *apperrors.AppError, domain string) *status.Status {
 	return st
 }
 
-// stringifyMetadata đổi Metadata (map[string]any) sang map[string]string mà
-// ErrorInfo yêu cầu: chuỗi giữ nguyên, kiểu khác mã hoá JSON (lỗi mã hoá thì
-// dùng fmt). Phía client nhận lại toàn bộ dưới dạng chuỗi.
 func stringifyMetadata(md map[string]any) map[string]string {
 	if len(md) == 0 {
 		return nil
@@ -120,7 +97,6 @@ func stringifyMetadata(md map[string]any) map[string]string {
 	return out
 }
 
-// codeFor trả gRPC code tương ứng error (dùng để log).
 func codeFor(err error) codes.Code {
 	if err == nil {
 		return codes.OK
@@ -128,16 +104,6 @@ func codeFor(err error) codes.Code {
 	return toStatus(err, "").Code()
 }
 
-// ErrorFromStatus chuyển lỗi nhận được từ một lời gọi gRPC (phía client) về
-// *errors.AppError, để service gọi sang service khác vẫn dùng một error model:
-//
-//	_, err := client.GetOrder(ctx, req)
-//	if ae := grpcserver.ErrorFromStatus(err); ae != nil && ae.Code == "ORDER_NOT_FOUND" { ... }
-//
-// Kind suy từ gRPC code; Code và Metadata lấy từ ErrorInfo nếu server gửi kèm
-// (server dùng package này luôn gửi). Không có ErrorInfo thì Code là tên code
-// gRPC dạng UPPER_SNAKE (vd "NOT_FOUND"). Metadata nhận về luôn là chuỗi. Cause
-// giữ lỗi gốc. Trả nil nếu err nil.
 func ErrorFromStatus(err error) *apperrors.AppError {
 	if err == nil {
 		return nil
@@ -167,8 +133,6 @@ func ErrorFromStatus(err error) *apperrors.AppError {
 	return ae
 }
 
-// upperSnake đổi tên code gRPC dạng CamelCase sang UPPER_SNAKE
-// ("InvalidArgument" → "INVALID_ARGUMENT", "OK" → "OK").
 func upperSnake(s string) string {
 	var b strings.Builder
 	for i, r := range s {

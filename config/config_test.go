@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoadDefaults(t *testing.T) {
-	t.Setenv("APP_CONFIG_FILE", "") // tránh đọc file ngoài ý muốn
+	t.Setenv("APP_CONFIG_FILE", "")
 	cfg, err := config.Load[config.AppConfig]()
 	if err != nil {
 		t.Fatalf("Load: %v", err)
@@ -64,8 +64,6 @@ func TestSplitList(t *testing.T) {
 	}
 }
 
-// TestEnvListIsCSV: env của field []string đi vào config dưới dạng một chuỗi;
-// SplitList tách lại thành list.
 func TestEnvListIsCSV(t *testing.T) {
 	t.Setenv("APP_SERVER__TRUSTED_PROXIES", "10.0.0.0/8,172.16.0.0/12")
 	cfg, err := config.Load[config.AppConfig]()
@@ -78,8 +76,6 @@ func TestEnvListIsCSV(t *testing.T) {
 	}
 }
 
-// TestEnvHealthAndCacheKeys: các key mới (drain, Redis ACL/TLS/Sentinel/cluster,
-// độ trễ retry-topic) map đúng từ env.
 func TestEnvHealthAndCacheKeys(t *testing.T) {
 	t.Setenv("APP_CONFIG_FILE", "")
 	t.Setenv("APP_HEALTH__DRAIN_DELAY", "7s")
@@ -104,7 +100,7 @@ func TestEnvHealthAndCacheKeys(t *testing.T) {
 }
 
 func TestValidationFails(t *testing.T) {
-	t.Setenv("APP_LOG__LEVEL", "verbose") // không thuộc oneof
+	t.Setenv("APP_LOG__LEVEL", "verbose")
 	if _, err := config.Load[config.AppConfig](); err == nil {
 		t.Fatal("mong đợi lỗi validation cho log.level không hợp lệ")
 	}
