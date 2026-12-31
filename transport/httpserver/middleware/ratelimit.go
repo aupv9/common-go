@@ -13,37 +13,20 @@ import (
 	"github.com/aupv9/common-go/response"
 )
 
-// Limiter là backend giới hạn tần suất theo key. Cho phép cắm bản phân tán
-// (vd Redis) thay cho bản in-memory mặc định. Định nghĩa structural ở đây để
-// driver (cache.RedisLimiter) không phải import middleware (tránh import cycle).
 type Limiter interface {
-	// Allow trả true nếu request cho key được phép; error nếu backend lỗi.
 	Allow(ctx context.Context, key string) (bool, error)
 }
 
-// RateLimitConfig cấu hình giới hạn tần suất theo client (mặc định theo IP).
 type RateLimitConfig struct {
-	// RPS là số request/giây cho phép mỗi key.
-	RPS float64
-	// Burst là số request bùng nổ tối đa.
-	Burst int
-	// KeyFunc trích key phân loại (mặc định client IP).
-	KeyFunc func(*gin.Context) string
-	// TTL: thời gian không hoạt động trước khi quên một key (giải phóng bộ nhớ).
-	// Chỉ áp dụng cho backend in-memory.
-	TTL time.Duration
-	// Context (tuỳ chọn) gắn vòng đời janitor in-memory: huỷ → goroutine dừng.
-	Context context.Context
-	// Limiter (tuỳ chọn): backend phân tán. Set → dùng thay in-memory.
-	Limiter Limiter
-	// FailClosed: khi Limiter lỗi (vd Redis down), true = chặn (429), false
-	// (mặc định) = cho qua (fail-open, ưu tiên availability).
+	RPS        float64
+	Burst      int
+	KeyFunc    func(*gin.Context) string
+	TTL        time.Duration
+	Context    context.Context
+	Limiter    Limiter
 	FailClosed bool
 }
 
-// RateLimit trả middleware giới hạn tần suất per-key. Vượt giới hạn → 429 qua
-// response envelope. Mặc định dùng token-bucket in-memory (janitor dọn key cũ);
-// nếu cfg.Limiter set thì dùng backend đó (vd Redis cho giới hạn xuyên replica).
 func RateLimit(cfg RateLimitConfig) gin.HandlerFunc {
 	if cfg.KeyFunc == nil {
 		cfg.KeyFunc = func(c *gin.Context) string { return c.ClientIP() }
@@ -66,7 +49,6 @@ func RateLimit(cfg RateLimitConfig) gin.HandlerFunc {
 	})
 }
 
-// rateLimitWith dựng middleware từ một hàm allow; xử lý fail-open/closed + 429.
 func rateLimitWith(cfg RateLimitConfig, allow func(context.Context, string) (bool, error)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		key := cfg.KeyFunc(c)
@@ -76,7 +58,7 @@ func rateLimitWith(cfg RateLimitConfig, allow func(context.Context, string) (boo
 				rejectRateLimited(c)
 				return
 			}
-			c.Next() // fail-open
+			c.Next()
 			return
 		}
 		if !ok {
@@ -95,7 +77,6 @@ func rejectRateLimited(c *gin.Context) {
 			WithHTTPStatus(http.StatusTooManyRequests))
 }
 
-// limiterStore giữ limiter theo key với dọn dẹp theo TTL.
 type limiterStore struct {
 	mu       sync.Mutex
 	limiters map[string]*entry
@@ -132,7 +113,6 @@ func (s *limiterStore) get(key string) *rate.Limiter {
 	return e.limiter
 }
 
-// janitor định kỳ xoá các key không hoạt động lâu hơn TTL; dừng khi ctx huỷ.
 func (s *limiterStore) janitor(ctx context.Context) {
 	ticker := time.NewTicker(s.ttl)
 	defer ticker.Stop()

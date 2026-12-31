@@ -1,10 +1,5 @@
 //go:build integration
 
-// Integration test cho outbox Postgres — chạy với Postgres thật. Mỗi test dùng
-// một schema tạm riêng (DROP khi xong) nên không đụng bảng outbox_messages sẵn có.
-//
-//	TEST_POSTGRES_DSN="postgres://app:app@localhost:5432/app?sslmode=disable" \
-//	    go test -tags integration ./transport/eventbus/outbox/...
 package postgres_test
 
 import (
@@ -26,7 +21,6 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus/outbox/postgres"
 )
 
-// newTestPool tạo schema tạm đã chạy postgres.Schema.
 func newTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	pool := newEmptyPool(t)
@@ -36,8 +30,6 @@ func newTestPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
-// newEmptyPool tạo schema tạm (chưa có bảng), trả pool có search_path trỏ vào
-// nó. Schema bị DROP khi test kết thúc.
 func newEmptyPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("TEST_POSTGRES_DSN")
@@ -69,11 +61,10 @@ func newEmptyPool(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatalf("pool: %v", err)
 	}
-	t.Cleanup(pool.Close) // chạy trước khi DROP SCHEMA (LIFO)
+	t.Cleanup(pool.Close)
 	return pool
 }
 
-// saveCommitted ghi records bằng postgres.Save trong một transaction rồi commit.
 func saveCommitted(t *testing.T, pool *pgxpool.Pool, records ...outbox.Record) {
 	t.Helper()
 	ctx := context.Background()
@@ -106,8 +97,6 @@ func TestStoreContract(t *testing.T) {
 	})
 }
 
-// TestSaveIsAtomicWithBusinessTx: rollback transaction nghiệp vụ thì message
-// outbox cũng không tồn tại.
 func TestSaveIsAtomicWithBusinessTx(t *testing.T) {
 	pool := newTestPool(t)
 	ctx := context.Background()
@@ -143,7 +132,6 @@ func (m *memPublisher) Publish(_ context.Context, topic string, _ eventbus.Messa
 
 func (m *memPublisher) Close() error { return nil }
 
-// TestRelayEndToEnd: Save trong tx → Relay dùng Store Postgres publish đúng một lần.
 func TestRelayEndToEnd(t *testing.T) {
 	pool := newTestPool(t)
 	ctx := context.Background()

@@ -34,7 +34,6 @@ func freePort(t *testing.T) int {
 	return p
 }
 
-// TestListenBindError xác minh A1: lỗi bind cổng được trả về ĐỒNG BỘ (không nuốt).
 func TestListenBindError(t *testing.T) {
 	port := freePort(t)
 	srv1 := newTestServer(t, httpserver.WithAddr("127.0.0.1", port))
@@ -62,7 +61,6 @@ func TestServeAndShutdown(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(lis) }()
 
-	// chờ server sẵn sàng
 	waitHTTP(t, srv.Addr())
 	resp, err := http.Get("http://" + srv.Addr() + "/ping")
 	if err != nil {

@@ -9,8 +9,6 @@ import (
 	"github.com/aupv9/common-go/response"
 )
 
-// TestMetaFuncConcurrent đảm bảo SetMetaFunc đồng thời với ghi response không
-// gây data race (chạy với -race).
 func TestMetaFuncConcurrent(t *testing.T) {
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
@@ -44,7 +42,6 @@ func TestMetaFuncNilSafe(t *testing.T) {
 	response.SetMetaFunc(nil)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	// Không panic khi metaFrom đặt nil.
 	response.OK(rec, req, "ok")
 	if rec.Code != http.StatusOK {
 		t.Errorf("status = %d", rec.Code)

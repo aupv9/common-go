@@ -16,10 +16,6 @@ import (
 	"github.com/aupv9/common-go/transport/httpserver"
 )
 
-// TestShutdownDrainsBeforeStopping: khi app dừng, trong DrainDelay server VẪN
-// phục vụ request (request tới muộn không bị từ chối) nhưng /readyz trả 503 để
-// LB gỡ pod, và keep-alive bị tắt (Connection: close) để client chuyển sang pod
-// khác; hết DrainDelay server mới dừng.
 func TestShutdownDrainsBeforeStopping(t *testing.T) {
 	const drain = 600 * time.Millisecond
 	port := freePort(t)

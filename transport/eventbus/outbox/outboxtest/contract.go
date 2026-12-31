@@ -13,22 +13,11 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus/outbox"
 )
 
-// Harness gói một Store cần kiểm cùng cách ghi record vào kho của nó.
 type Harness struct {
 	Store outbox.Store
-	// Save ghi các record vào kho theo đúng thứ tự, như service sẽ làm (vd
-	// postgres.Save trong một transaction đã commit). Lỗi → t.Fatal.
-	Save func(t *testing.T, records ...outbox.Record)
+	Save  func(t *testing.T, records ...outbox.Record)
 }
 
-// RunStoreContract kiểm một Store implementation giữ đúng hợp đồng của
-// outbox.Store: thứ tự, giới hạn batch, publish-then-mark, dừng ở lỗi đầu tiên,
-// giữ nguyên dữ liệu và không giao trùng khi gọi song song.
-//
-// newHarness được gọi một lần cho mỗi sub-test và phải trả kho RỖNG (vd truncate
-// bảng). Store cho DB mới chạy suite này (thường dưới build tag integration):
-//
-//	outboxtest.RunStoreContract(t, func(t *testing.T) outboxtest.Harness { ... })
 func RunStoreContract(t *testing.T, newHarness func(t *testing.T) Harness) {
 	t.Helper()
 	ctx := context.Background()
@@ -178,7 +167,6 @@ func RunStoreContract(t *testing.T, newHarness func(t *testing.T) Harness) {
 			}
 			return nil
 		})
-		// published đã publish; quarantined bị cách ly; pending (và p2, p3 sau nó) chưa.
 		if n, err := p.PurgePublished(ctx, time.Now().Add(-time.Hour), 10); err != nil || n != 0 {
 			t.Fatalf("purge of recent messages = %d, %v; want 0", n, err)
 		}
@@ -220,7 +208,7 @@ func RunStoreContract(t *testing.T, newHarness func(t *testing.T) Harness) {
 				defer wg.Done()
 				for time.Now().Before(deadline) {
 					n, err := h.Store.ProcessPending(ctx, limit, func(_ context.Context, m outbox.Message) error {
-						time.Sleep(time.Millisecond) // giữ khoá lâu hơn để các lời gọi chồng lên nhau
+						time.Sleep(time.Millisecond)
 						mu.Lock()
 						counts[m.ID]++
 						delivered++
@@ -237,7 +225,7 @@ func RunStoreContract(t *testing.T, newHarness func(t *testing.T) Harness) {
 					if finished {
 						return
 					}
-					if n == 0 { // phần còn lại đang bị lời gọi khác giữ
+					if n == 0 {
 						time.Sleep(2 * time.Millisecond)
 					}
 				}
@@ -256,13 +244,10 @@ func RunStoreContract(t *testing.T, newHarness func(t *testing.T) Harness) {
 	})
 }
 
-// rec tạo record tối thiểu với topic cho trước.
 func rec(topic string) outbox.Record {
 	return outbox.Record{Topic: topic, Value: []byte("payload-" + topic)}
 }
 
-// process gọi ProcessPending, ghi lại các message được giao cho handle; fail (có
-// thể nil) quyết định lỗi trả về cho từng message.
 func process(ctx context.Context, s outbox.Store, limit int, fail func(outbox.Message) error) ([]outbox.Message, int, error) {
 	var seen []outbox.Message
 	n, err := s.ProcessPending(ctx, limit, func(_ context.Context, m outbox.Message) error {

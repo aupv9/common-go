@@ -20,13 +20,11 @@ func TestRequestIDGenerateAndPropagate(t *testing.T) {
 		c.Status(200)
 	})
 
-	// Sinh mới khi không có header.
 	rec := do(e, http.MethodGet, "/x")
 	if rec.Header().Get(HeaderRequestID) == "" {
 		t.Error("expected generated X-Request-ID in response")
 	}
 
-	// Propagate khi client gửi.
 	rec2 := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodGet, "/x", nil)
 	req.Header.Set(HeaderRequestID, "incoming-id")

@@ -14,12 +14,6 @@ import (
 	"github.com/aupv9/common-go/response"
 )
 
-// Recovery bắt panic trong chuỗi handler, log đầy đủ stack (server-side) và trả
-// về một AppError internal (500) qua response envelope — KHÔNG lộ chi tiết panic
-// hay stack ra client.
-//
-// Trường hợp broken pipe (client đã ngắt kết nối) chỉ log debug và không cố ghi
-// response (sẽ vô ích).
 func Recovery() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		defer func() {
@@ -54,7 +48,6 @@ func Recovery() gin.HandlerFunc {
 	}
 }
 
-// isBrokenPipe nhận diện lỗi kết nối đứt (client gone) để tránh spam log error.
 func isBrokenPipe(rec any) bool {
 	err, ok := rec.(error)
 	if !ok {
@@ -64,7 +57,6 @@ func isBrokenPipe(rec any) bool {
 	return strings.Contains(msg, "broken pipe") || strings.Contains(msg, "connection reset by peer")
 }
 
-// safeDumpRequest dump request (không body) để log; lỗi dump thì trả rỗng.
 func safeDumpRequest(r *http.Request) []byte {
 	dump, err := httputil.DumpRequest(r, false)
 	if err != nil {

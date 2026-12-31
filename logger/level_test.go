@@ -27,7 +27,7 @@ func TestLevelControlAffectsLogger(t *testing.T) {
 	var buf strings.Builder
 	log, ctrl := logger.NewWithControl(logger.Config{Level: "info", Format: "json", Writer: &buf})
 
-	log.Debug("hidden") // dưới info → không log
+	log.Debug("hidden")
 	if buf.Len() != 0 {
 		t.Errorf("debug logged at info level: %q", buf.String())
 	}
@@ -42,7 +42,6 @@ func TestLevelHandler(t *testing.T) {
 	_, ctrl := logger.NewWithControl(logger.Config{Level: "warn", Writer: io.Discard})
 	h := ctrl.Handler()
 
-	// GET → trả level hiện tại.
 	rec := httptest.NewRecorder()
 	h(rec, httptest.NewRequest(http.MethodGet, "/admin/loglevel", nil))
 	var got map[string]string
@@ -51,14 +50,12 @@ func TestLevelHandler(t *testing.T) {
 		t.Errorf("GET level = %q, want warn", got["level"])
 	}
 
-	// PUT ?level=error → đổi.
 	rec = httptest.NewRecorder()
 	h(rec, httptest.NewRequest(http.MethodPut, "/admin/loglevel?level=error", nil))
 	if ctrl.Level() != slog.LevelError {
 		t.Errorf("after PUT level = %v, want error", ctrl.Level())
 	}
 
-	// PUT thiếu level → 400.
 	rec = httptest.NewRecorder()
 	h(rec, httptest.NewRequest(http.MethodPut, "/admin/loglevel", strings.NewReader("{}")))
 	if rec.Code != http.StatusBadRequest {

@@ -14,11 +14,8 @@ import (
 	"github.com/aupv9/common-go/logger"
 )
 
-// metadataRequestID là khoá metadata mang request id (đồng bộ với HTTP header).
 const metadataRequestID = "x-request-id"
 
-// chainContext gắn logger nền + request id vào ctx của request. request id lấy
-// từ metadata nếu có, ngược lại sinh mới và gửi lại qua response header.
 func contextUnary(base *slog.Logger) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		ctx = enrichContext(ctx, base)
@@ -33,7 +30,6 @@ func contextStream(base *slog.Logger) grpc.StreamServerInterceptor {
 	}
 }
 
-// enrichContext gắn logger + request id (kèm gửi header response).
 func enrichContext(ctx context.Context, base *slog.Logger) context.Context {
 	ctx = logger.IntoContext(ctx, base)
 	id := requestIDFromMD(ctx)
@@ -56,7 +52,6 @@ func requestIDFromMD(ctx context.Context) string {
 	return ""
 }
 
-// recoveryUnary bắt panic → codes.Internal, log stack server-side.
 func recoveryUnary() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (resp any, err error) {
 		defer func() {
@@ -84,8 +79,6 @@ func recoveryStream() grpc.StreamServerInterceptor {
 	}
 }
 
-// errorMapUnary chuyển error trả về của handler thành *status.Status chuẩn
-// (domain điền vào ErrorInfo.Domain).
 func errorMapUnary(domain string) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		resp, err := handler(ctx, req)
@@ -105,7 +98,6 @@ func errorMapStream(domain string) grpc.StreamServerInterceptor {
 	}
 }
 
-// loggingUnary log mỗi RPC sau khi xử lý: method, code, latency.
 func loggingUnary() grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		start := time.Now()
@@ -151,7 +143,6 @@ func errString(err error) string {
 	return err.Error()
 }
 
-// wrappedStream cho phép thay context của ServerStream.
 type wrappedStream struct {
 	grpc.ServerStream
 	ctx context.Context

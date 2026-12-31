@@ -67,8 +67,6 @@ func TestClientBuildOptions(t *testing.T) {
 	}
 }
 
-// TestClientHandshakeWithCustomCA: CAFile là CA của server → handshake thành
-// công; không có CA → bị từ chối vì unknown authority.
 func TestClientHandshakeWithCustomCA(t *testing.T) {
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	defer srv.Close()

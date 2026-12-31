@@ -45,7 +45,6 @@ func TestRateLimit(t *testing.T) {
 		srv.Engine().ServeHTTP(rec, req)
 		codes = append(codes, rec.Code)
 	}
-	// Burst 2 → 2 request đầu OK, sau đó 429.
 	if codes[0] != 200 || codes[1] != 200 {
 		t.Errorf("first two = %v, want 200,200", codes[:2])
 	}
@@ -54,8 +53,6 @@ func TestRateLimit(t *testing.T) {
 	}
 }
 
-// TestRateLimitIgnoresSpoofedForwardedFor: mặc định không tin proxy nào, nên
-// client đổi X-Forwarded-For mỗi request cũng không né được limit theo IP.
 func TestRateLimitIgnoresSpoofedForwardedFor(t *testing.T) {
 	srv := newTestServer(t, httpserver.WithRateLimit(middleware.RateLimitConfig{
 		RPS:     1,
@@ -133,7 +130,6 @@ func TestBodyLimit(t *testing.T) {
 		c.Status(http.StatusOK)
 	})
 
-	// Body 16 byte > giới hạn 8 → handler đọc lỗi → 413.
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/x", strings.NewReader("0123456789ABCDEF"))
 	srv.Engine().ServeHTTP(rec, req)
@@ -141,7 +137,6 @@ func TestBodyLimit(t *testing.T) {
 		t.Errorf("over-limit status = %d, want 413", rec.Code)
 	}
 
-	// Body 4 byte < giới hạn → 200.
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodPost, "/x", strings.NewReader("0123"))
 	srv.Engine().ServeHTTP(rec, req)

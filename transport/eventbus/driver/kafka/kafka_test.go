@@ -34,7 +34,6 @@ func TestDLQTopic(t *testing.T) {
 		t.Errorf("dlqTopic = %q", got)
 	}
 
-	// Suffix rỗng → mặc định ".DLQ".
 	c2 := Config{}
 	if got := c2.dlqTopic("x"); got != "x.DLQ" {
 		t.Errorf("dlqTopic empty suffix = %q", got)
@@ -63,8 +62,6 @@ func TestHeaderConversionEmpty(t *testing.T) {
 	}
 }
 
-// TestClassifyWriteError: lỗi gắn với chính message (quá lớn, topic không hợp
-// lệ) được bọc eventbus.ErrPermanent; lỗi tạm thời giữ nguyên.
 func TestClassifyWriteError(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -91,7 +88,6 @@ func TestClassifyWriteError(t *testing.T) {
 			if errors.Is(got, eventbus.ErrPermanent) != tt.permanent {
 				t.Errorf("permanent = %v, want %v (err %v)", !tt.permanent, tt.permanent, got)
 			}
-			// Lỗi gốc vẫn còn trong chuỗi lỗi sau khi bọc.
 			if !strings.Contains(got.Error(), tt.err.Error()) {
 				t.Errorf("original error lost: %v", got)
 			}

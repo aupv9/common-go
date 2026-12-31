@@ -12,7 +12,7 @@ import (
 func TestSubscribeSpawnsConcurrentReaders(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	s := NewSubscriber(Config{
-		Brokers:     []string{"127.0.0.1:0"}, // không kết nối được — chỉ kiểm số reader
+		Brokers:     []string{"127.0.0.1:0"},
 		Concurrency: 3,
 		DLQEnabled:  false,
 	}, log)
@@ -23,7 +23,6 @@ func TestSubscribeSpawnsConcurrentReaders(t *testing.T) {
 		t.Fatalf("Subscribe: %v", err)
 	}
 
-	// Reader được append đồng bộ trong Subscribe trước khi goroutine chạy.
 	s.mu.Lock()
 	n := len(s.readers)
 	s.mu.Unlock()

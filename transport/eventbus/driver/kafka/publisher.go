@@ -1,6 +1,3 @@
-// Package kafka là driver Kafka (segmentio/kafka-go) cho eventbus: Publisher
-// ghi message, Subscriber nhận theo consumer group với at-least-once, retry và
-// dead-letter queue. Trace context tự propagate qua message header.
 package kafka
 
 import (
@@ -15,20 +12,14 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus"
 )
 
-// tracerName là instrumentation scope cho span của driver.
 const tracerName = "github.com/aupv9/common-go/transport/eventbus/driver/kafka"
 
-// Publisher implement eventbus.Publisher trên *kafka.Writer.
 type Publisher struct {
 	cfg    Config
 	writer *kafkago.Writer
 	tracer trace.Tracer
 }
 
-// NewPublisher tạo Publisher. Balancer Hash để cùng Key → cùng partition (giữ
-// thứ tự theo key). Topic set per-message nên một writer phục vụ mọi topic.
-// BatchTimeout mặc định 10ms (thay vì 1s của kafka-go) để Publish đồng bộ không
-// phải chờ gom batch; TLS/SASL đi qua Transport.
 func NewPublisher(cfg Config) *Publisher {
 	return &Publisher{
 		cfg: cfg,
@@ -46,8 +37,6 @@ func NewPublisher(cfg Config) *Publisher {
 	}
 }
 
-// Publish inject trace context vào headers, (tuỳ chọn) mở producer span và ghi
-// message tới topic.
 func (p *Publisher) Publish(ctx context.Context, topic string, msg eventbus.Message) error {
 	if p.cfg.Tracing {
 		var span trace.Span
@@ -66,9 +55,6 @@ func (p *Publisher) Publish(ctx context.Context, topic string, msg eventbus.Mess
 	return classifyWriteError(err)
 }
 
-// permanentCodes là mã lỗi Kafka gắn với chính message: gửi lại y nguyên vẫn lỗi.
-// Lỗi phân quyền/topic chưa tồn tại không nằm ở đây vì có thể tự hết (sửa ACL,
-// topic được tạo).
 var permanentCodes = map[kafkago.Error]bool{
 	kafkago.MessageSizeTooLarge: true,
 	kafkago.RecordListTooLarge:  true,
@@ -76,9 +62,6 @@ var permanentCodes = map[kafkago.Error]bool{
 	kafkago.InvalidTopic:        true,
 }
 
-// classifyWriteError bọc eventbus.ErrPermanent quanh lỗi do chính message (kể cả
-// MessageTooLargeError phía client). kafka-go gói lỗi từng message trong
-// WriteErrors (không hỗ trợ errors.As đi vào trong) nên phải duyệt tay.
 func classifyWriteError(err error) error {
 	if err == nil {
 		return nil
@@ -101,10 +84,8 @@ func classifyWriteError(err error) error {
 	return err
 }
 
-// Close flush buffer và đóng writer.
 func (p *Publisher) Close() error { return p.writer.Close() }
 
-// toKafkaHeaders chuyển map header sang []kafka.Header.
 func toKafkaHeaders(h map[string]string) []kafkago.Header {
 	if len(h) == 0 {
 		return nil
@@ -116,7 +97,6 @@ func toKafkaHeaders(h map[string]string) []kafkago.Header {
 	return out
 }
 
-// fromKafkaHeaders chuyển []kafka.Header sang map header.
 func fromKafkaHeaders(h []kafkago.Header) map[string]string {
 	if len(h) == 0 {
 		return nil

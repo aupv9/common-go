@@ -31,7 +31,6 @@ func TestNewSetsPropagator(t *testing.T) {
 	}
 	prop := otel.GetTextMapPropagator()
 	fields := prop.Fields()
-	// Composite TraceContext+Baggage expose "traceparent" và "baggage".
 	want := map[string]bool{"traceparent": false, "baggage": false}
 	for _, f := range fields {
 		if _, ok := want[f]; ok {
@@ -47,12 +46,10 @@ func TestNewSetsPropagator(t *testing.T) {
 }
 
 func TestSpanLogAttrs(t *testing.T) {
-	// Không có span → nil.
 	if got := observability.SpanLogAttrs(context.Background()); got != nil {
 		t.Errorf("expected nil for context without span, got %v", got)
 	}
 
-	// Có span context hợp lệ → có trace_id/span_id.
 	traceID, _ := trace.TraceIDFromHex("0123456789abcdef0123456789abcdef")
 	spanID, _ := trace.SpanIDFromHex("0123456789abcdef")
 	sc := trace.NewSpanContext(trace.SpanContextConfig{

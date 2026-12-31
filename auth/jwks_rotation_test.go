@@ -22,8 +22,6 @@ import (
 	"github.com/aupv9/common-go/auth"
 )
 
-// keySet là JWKS endpoint giả lập: đổi được bộ key hoặc ép lỗi lúc chạy, đếm
-// số lần được gọi.
 type keySet struct {
 	mu   sync.Mutex
 	keys []map[string]string
@@ -73,7 +71,7 @@ func rsaJWK(key *rsa.PrivateKey, kid string) map[string]string {
 
 func ecJWK(t *testing.T, key *ecdsa.PrivateKey, kid, crv string) map[string]string {
 	t.Helper()
-	point, err := key.PublicKey.Bytes() // 0x04 || X || Y
+	point, err := key.PublicKey.Bytes()
 	if err != nil {
 		t.Fatalf("ecdsa public bytes: %v", err)
 	}
@@ -109,8 +107,6 @@ func mustRSA(t *testing.T) *rsa.PrivateKey {
 	return k
 }
 
-// TestJWKSRevokedKeyStopsBeingTrusted: IdP gỡ key khỏi JWKS → sau KeyTTL key đó
-// không còn được tin, dù token mang kid đã biết (trước đây được tin mãi mãi).
 func TestJWKSRevokedKeyStopsBeingTrusted(t *testing.T) {
 	oldKey, newKey := mustRSA(t), mustRSA(t)
 	ks := newKeySet(t, rsaJWK(oldKey, "old"))
@@ -126,7 +122,7 @@ func TestJWKSRevokedKeyStopsBeingTrusted(t *testing.T) {
 		t.Fatalf("old key before revoke: %v", err)
 	}
 
-	ks.set(rsaJWK(newKey, "new")) // thu hồi "old"
+	ks.set(rsaJWK(newKey, "new"))
 	time.Sleep(30 * time.Millisecond)
 
 	if _, err := v.Verify(context.Background(), oldTok); err == nil {
@@ -137,8 +133,6 @@ func TestJWKSRevokedKeyStopsBeingTrusted(t *testing.T) {
 	}
 }
 
-// TestJWKSUnknownKidSingleFetch: nhiều request đồng thời cùng gặp kid mới chỉ gây
-// một lần gọi JWKS, và tất cả verify thành công sau khi tải.
 func TestJWKSUnknownKidSingleFetch(t *testing.T) {
 	k1, k2 := mustRSA(t), mustRSA(t)
 	ks := newKeySet(t, rsaJWK(k1, "k1"))
@@ -149,8 +143,8 @@ func TestJWKSUnknownKidSingleFetch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewJWKSVerifier: %v", err)
 	}
-	ks.set(rsaJWK(k1, "k1"), rsaJWK(k2, "k2")) // IdP xoay key
-	time.Sleep(30 * time.Millisecond)          // qua throttle
+	ks.set(rsaJWK(k1, "k1"), rsaJWK(k2, "k2"))
+	time.Sleep(30 * time.Millisecond)
 
 	tok := signWith(t, jwt.SigningMethodRS256, k2, "k2")
 	var wg sync.WaitGroup
@@ -169,13 +163,11 @@ func TestJWKSUnknownKidSingleFetch(t *testing.T) {
 	if n := failures.Load(); n != 0 {
 		t.Errorf("%d concurrent verifications failed", n)
 	}
-	if hits := ks.hits.Load(); hits != 2 { // 1 lúc khởi tạo + 1 lần tải lại
+	if hits := ks.hits.Load(); hits != 2 {
 		t.Errorf("JWKS hits = %d, want 2", hits)
 	}
 }
 
-// TestJWKSFailedRefreshIsThrottled: IdP lỗi → token mang kid lạ không khiến mỗi
-// request đều gọi JWKS (trước đây mốc throttle chỉ cập nhật khi thành công).
 func TestJWKSFailedRefreshIsThrottled(t *testing.T) {
 	key := mustRSA(t)
 	ks := newKeySet(t, rsaJWK(key, "k1"))
@@ -195,18 +187,15 @@ func TestJWKSFailedRefreshIsThrottled(t *testing.T) {
 			t.Fatal("expected error for unknown kid")
 		}
 	}
-	if hits := ks.hits.Load(); hits != 2 { // 1 lúc khởi tạo + 1 lần thử lỗi
+	if hits := ks.hits.Load(); hits != 2 {
 		t.Errorf("JWKS hits = %d, want 2", hits)
 	}
 
-	// Key đã biết vẫn verify được bằng bộ key cũ khi IdP lỗi.
 	if _, err := v.Verify(context.Background(), signWith(t, jwt.SigningMethodRS256, key, "k1")); err != nil {
 		t.Errorf("known key during IdP outage: %v", err)
 	}
 }
 
-// TestJWKSRefreshSurvivesCanceledRequest: client huỷ request không làm hỏng lần
-// tải JWKS dùng chung.
 func TestJWKSRefreshSurvivesCanceledRequest(t *testing.T) {
 	k1, k2 := mustRSA(t), mustRSA(t)
 	ks := newKeySet(t, rsaJWK(k1, "k1"))
@@ -263,7 +252,6 @@ func TestJWKSKeyTypes(t *testing.T) {
 	}
 }
 
-// TestJWKSKeyAlgMustMatch: JWK khai báo alg → token dùng alg khác bị từ chối.
 func TestJWKSKeyAlgMustMatch(t *testing.T) {
 	key := mustRSA(t)
 	jwk := rsaJWK(key, "k1")
@@ -282,8 +270,6 @@ func TestJWKSKeyAlgMustMatch(t *testing.T) {
 	}
 }
 
-// TestJWKSSkipsUnusableKeys: key use=enc và RSA < 2048 bit bị bỏ qua; nếu không
-// còn key nào dùng được thì khởi tạo lỗi.
 func TestJWKSSkipsUnusableKeys(t *testing.T) {
 	good := mustRSA(t)
 	weak, err := rsa.GenerateKey(rand.Reader, 1024)

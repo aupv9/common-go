@@ -20,8 +20,6 @@ import (
 	"github.com/aupv9/common-go/transport/grpcserver"
 )
 
-// TestAppErrorCodeReachesClient (qua mạng thật): handler trả AppError → client
-// nhận lại đúng Kind, Code, Message, Metadata qua ErrorFromStatus.
 func TestAppErrorCodeReachesClient(t *testing.T) {
 	conn, _ := startServer(t,
 		grpcserver.WithErrorDomain("orders"),
@@ -53,9 +51,6 @@ func check(t *testing.T, conn *grpc.ClientConn) grpc_health_v1.HealthCheckRespon
 	return resp.GetStatus()
 }
 
-// TestHealthFollowsRegistry: gRPC health của cả server phản ánh readiness của
-// health.Registry (checker lỗi → NOT_SERVING) và chuyển NOT_SERVING ngay khi
-// drain bắt đầu, kể cả với client đang Watch — trước đây luôn SERVING.
 func TestHealthFollowsRegistry(t *testing.T) {
 	var dbDown atomic.Bool
 	reg := health.NewRegistry("svc", "test")
@@ -98,8 +93,6 @@ func TestHealthFollowsRegistry(t *testing.T) {
 	}
 }
 
-// TestHealthWithoutRegistryUnchanged: không nối Registry thì health giữ hành vi
-// cũ (trạng thái đặt tay qua Health()).
 func TestHealthWithoutRegistryUnchanged(t *testing.T) {
 	conn, srv := startServer(t)
 	if got := check(t, conn); got != grpc_health_v1.HealthCheckResponse_SERVING {
@@ -111,8 +104,6 @@ func TestHealthWithoutRegistryUnchanged(t *testing.T) {
 	}
 }
 
-// TestModuleDrainsBeforeStopping (qua fx): khi app dừng, gRPC server vẫn phục vụ
-// trong DrainDelay nhưng health trả NOT_SERVING; hết DrainDelay mới dừng.
 func TestModuleDrainsBeforeStopping(t *testing.T) {
 	const drain = 500 * time.Millisecond
 	lis, err := net.Listen("tcp", "127.0.0.1:0")

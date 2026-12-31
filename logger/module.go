@@ -8,8 +8,6 @@ import (
 	"github.com/aupv9/common-go/config"
 )
 
-// Module cung cấp *slog.Logger và *LevelControl dựng từ *config.AppConfig, đặt
-// logger làm slog.Default() để code chưa nhận logger qua DI vẫn log đúng format.
 var Module = fx.Module("logger",
 	fx.Provide(newFromConfig),
 	fx.Invoke(setDefault),

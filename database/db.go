@@ -1,12 +1,3 @@
-// Package database cung cấp pool kết nối Postgres (pgxpool) production-ready:
-// pool tuning, tracing query qua OTel (otelpgx), health checker và (tuỳ chọn)
-// chạy migration lúc khởi động.
-//
-//	pool, err := database.New(ctx, database.Config{
-//	    Host: "localhost", Port: 5432, User: "app", Password: "secret",
-//	    Name: "app", SSLMode: "disable", Tracing: true,
-//	})
-//	defer pool.Close()
 package database
 
 import (
@@ -17,8 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// New tạo *pgxpool.Pool theo Config, ping kiểm tra kết nối trước khi trả về.
-// Bật otelpgx khi Config.Tracing = true.
 func New(ctx context.Context, cfg Config) (*pgxpool.Pool, error) {
 	poolCfg, err := pgxpool.ParseConfig(cfg.DSNString())
 	if err != nil {

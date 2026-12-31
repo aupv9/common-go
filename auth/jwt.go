@@ -12,32 +12,18 @@ import (
 	apperrors "github.com/aupv9/common-go/errors"
 )
 
-// JWTConfig cấu hình JWTVerifier.
 type JWTConfig struct {
-	// Algorithm: "HS256"/"HS384"/"HS512" (HMAC) hoặc "RS256"/"RS384"/"RS512" (RSA).
-	Algorithm string
-	// Secret cho HMAC.
-	Secret string
-	// PublicKeyPEM cho RSA (PEM PKIX/PKCS1).
-	PublicKeyPEM string
-	// Issuer để validate (rỗng = bỏ qua).
-	Issuer string
-	// Audience/Audiences: token phải chứa ÍT NHẤT MỘT audience trong tập gộp của
-	// hai field (cả hai rỗng = bỏ qua). Audiences dùng khi service nhận token
-	// phát cho nhiều audience (vd lúc đổi tên/hợp nhất service).
-	Audience  string
-	Audiences []string
-	// ScopeClaim là claim chứa scope (mặc định "scope", space-separated; cũng hỗ
-	// trợ mảng).
-	ScopeClaim string
-	// Leeway là độ lệch đồng hồ cho phép khi kiểm exp/nbf/iat (mặc định 0).
-	Leeway time.Duration
-	// AllowMissingExp cho phép token KHÔNG có claim "exp". Mặc định false: token
-	// thiếu exp bị từ chối, vì nếu không token đó có hiệu lực vĩnh viễn.
+	Algorithm       string
+	Secret          string
+	PublicKeyPEM    string
+	Issuer          string
+	Audience        string
+	Audiences       []string
+	ScopeClaim      string
+	Leeway          time.Duration
 	AllowMissingExp bool
 }
 
-// claimRules gom luật validate claim dùng chung cho JWTVerifier và JWKSVerifier.
 type claimRules struct {
 	issuer          string
 	audiences       []string
@@ -45,9 +31,6 @@ type claimRules struct {
 	allowMissingExp bool
 }
 
-// parserOptions dựng option parse/validate: chỉ nhận thuật toán trong methods,
-// BẮT BUỘC exp (trừ khi allowMissingExp), áp leeway, issuer và audience (khớp
-// một trong số).
 func parserOptions(methods []string, r claimRules) []jwt.ParserOption {
 	opts := []jwt.ParserOption{jwt.WithValidMethods(methods)}
 	if !r.allowMissingExp {
@@ -65,7 +48,6 @@ func parserOptions(methods []string, r claimRules) []jwt.ParserOption {
 	return opts
 }
 
-// mergeAudiences gộp Audience đơn và danh sách Audiences, bỏ rỗng/trùng.
 func mergeAudiences(single string, list []string) []string {
 	var out []string
 	seen := map[string]struct{}{}
@@ -82,7 +64,6 @@ func mergeAudiences(single string, list []string) []string {
 	return out
 }
 
-// JWTVerifier xác minh JWT bằng HMAC hoặc RSA.
 type JWTVerifier struct {
 	cfg       JWTConfig
 	hmacKey   []byte
@@ -90,7 +71,6 @@ type JWTVerifier struct {
 	parserOpt []jwt.ParserOption
 }
 
-// NewJWTVerifier dựng verifier từ cfg, fail nếu thiếu key hoặc PEM sai.
 func NewJWTVerifier(cfg JWTConfig) (*JWTVerifier, error) {
 	if cfg.ScopeClaim == "" {
 		cfg.ScopeClaim = "scope"
@@ -126,7 +106,6 @@ func NewJWTVerifier(cfg JWTConfig) (*JWTVerifier, error) {
 	return v, nil
 }
 
-// Verify parse + validate token, trả Principal. Lỗi → AppError Unauthorized.
 func (v *JWTVerifier) Verify(_ context.Context, tokenStr string) (*Principal, error) {
 	if tokenStr == "" {
 		return nil, apperrors.Unauthorized("UNAUTHENTICATED", "missing access token")
@@ -148,12 +127,10 @@ func (v *JWTVerifier) keyFunc(_ *jwt.Token) (any, error) {
 	return v.rsaPubKey, nil
 }
 
-// principalFromClaims rút Subject/Issuer/Scopes từ claim.
 func (v *JWTVerifier) principalFromClaims(claims jwt.MapClaims) *Principal {
 	return principalFromClaims(claims, v.cfg.ScopeClaim)
 }
 
-// principalFromClaims (free func) dùng chung cho JWTVerifier và JWKSVerifier.
 func principalFromClaims(claims jwt.MapClaims, scopeClaim string) *Principal {
 	if scopeClaim == "" {
 		scopeClaim = "scope"
@@ -169,7 +146,6 @@ func principalFromClaims(claims jwt.MapClaims, scopeClaim string) *Principal {
 	return p
 }
 
-// parseScopes hỗ trợ scope dạng chuỗi space-separated hoặc mảng.
 func parseScopes(raw any) []string {
 	switch v := raw.(type) {
 	case string:

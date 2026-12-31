@@ -34,7 +34,7 @@ func TestNewTokenUnique(t *testing.T) {
 	if a == b {
 		t.Error("tokens should be unique")
 	}
-	if len(a) != 32 { // 16 byte hex
+	if len(a) != 32 {
 		t.Errorf("token len = %d, want 32", len(a))
 	}
 }

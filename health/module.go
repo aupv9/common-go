@@ -6,8 +6,6 @@ import (
 	"github.com/aupv9/common-go/config"
 )
 
-// Module cung cấp *Registry dựng từ *config.AppConfig. Đăng ký handler vào HTTP
-// server là việc của tầng transport (M2); ở M1 example tự gắn handler.
 var Module = fx.Module("health",
 	fx.Provide(newFromConfig),
 )

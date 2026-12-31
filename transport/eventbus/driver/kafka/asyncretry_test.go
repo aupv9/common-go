@@ -36,7 +36,6 @@ func TestRouteFailedAsyncRetryGoesToRetryTopic(t *testing.T) {
 	pub := &fakePublisher{}
 	s := newSubForTest(Config{AsyncRetry: true, RetrySuffix: ".retry", RetryMax: 3, DLQEnabled: true, DLQSuffix: ".DLQ"}, pub)
 
-	// Lần đầu (count 0) → retry-topic với count=1.
 	err := s.routeFailed(context.Background(), "orders.created", eventbus.Message{Value: []byte("x")})
 	if err != nil {
 		t.Fatalf("routeFailed: %v", err)
@@ -57,7 +56,6 @@ func TestRouteFailedAsyncRetryExhaustedGoesToDLQ(t *testing.T) {
 	pub := &fakePublisher{}
 	s := newSubForTest(Config{AsyncRetry: true, RetrySuffix: ".retry", RetryMax: 3, DLQEnabled: true, DLQSuffix: ".DLQ"}, pub)
 
-	// Message đã ở count = RetryMax → vượt ngưỡng → DLQ.
 	msg := eventbus.Message{Headers: map[string]string{retryCountHeader: "3"}}
 	if err := s.routeFailed(context.Background(), "orders.created.retry", msg); err != nil {
 		t.Fatalf("routeFailed: %v", err)
@@ -74,7 +72,6 @@ func TestRouteFailedRetryTopicIdempotent(t *testing.T) {
 	pub := &fakePublisher{}
 	s := newSubForTest(Config{AsyncRetry: true, RetrySuffix: ".retry", RetryMax: 5}, pub)
 
-	// Message đang ở retry-topic, count 1 → republish CÙNG retry-topic, count 2.
 	msg := eventbus.Message{Headers: map[string]string{retryCountHeader: "1"}}
 	_ = s.routeFailed(context.Background(), "orders.created.retry", msg)
 	if pub.published[0].topic != "orders.created.retry" {
@@ -88,7 +85,6 @@ func TestRouteFailedRetryTopicIdempotent(t *testing.T) {
 func TestRouteFailedDLQDisabledDrops(t *testing.T) {
 	pub := &fakePublisher{}
 	s := newSubForTest(Config{AsyncRetry: false, DLQEnabled: false}, pub)
-	// Không DLQ, không async → drop (không publish), không lỗi.
 	if err := s.routeFailed(context.Background(), "t", eventbus.Message{}); err != nil {
 		t.Fatalf("routeFailed: %v", err)
 	}

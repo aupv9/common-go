@@ -45,8 +45,6 @@ func TestOptionsFromConfig(t *testing.T) {
 	}
 }
 
-// TestModuleWiresHealthRegistry: Module tự nối health.Registry (nếu app có) và
-// đặt ErrorDomain = app.name; không có Registry vẫn chạy.
 func TestModuleWiresHealthRegistry(t *testing.T) {
 	cfg := config.DefaultAppConfig()
 	cfg.App.Name = "orders"

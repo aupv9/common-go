@@ -12,13 +12,11 @@ import (
 	"github.com/aupv9/common-go/observability"
 )
 
-// TestPrometheusExporterServesMetrics kiểm tra chế độ MetricsExporter="prometheus":
-// OTel metric + collector đăng ký thêm đều xuất hiện trên MetricsHandler.
 func TestPrometheusExporterServesMetrics(t *testing.T) {
 	ctx := context.Background()
 	p, err := observability.New(ctx, observability.Config{
 		Enabled:         true,
-		Endpoint:        "localhost:4317", // trace exporter dial lazy, không cần collector thật
+		Endpoint:        "localhost:4317",
 		Protocol:        "grpc",
 		Insecure:        true,
 		ServiceName:     "test-svc",
@@ -29,14 +27,12 @@ func TestPrometheusExporterServesMetrics(t *testing.T) {
 	}
 	defer func() { _ = p.Shutdown(ctx) }()
 
-	// (1) OTel metric qua global MeterProvider.
 	counter, err := otel.Meter("test").Int64Counter("test.calls")
 	if err != nil {
 		t.Fatalf("Int64Counter: %v", err)
 	}
 	counter.Add(ctx, 5)
 
-	// (2) Collector client_golang đăng ký thêm qua PrometheusRegisterer.
 	reg := p.PrometheusRegisterer()
 	if reg == nil {
 		t.Fatal("PrometheusRegisterer() = nil, want non-nil in prometheus mode")
@@ -66,7 +62,6 @@ func TestPrometheusExporterServesMetrics(t *testing.T) {
 	}
 }
 
-// TestMetricsHandlerNilWhenNotPrometheus xác nhận otlp/none không có handler.
 func TestMetricsHandlerNilWhenNotPrometheus(t *testing.T) {
 	for _, mode := range []string{"", "otlp", "none"} {
 		p, err := observability.New(context.Background(), observability.Config{Enabled: false, MetricsExporter: mode})

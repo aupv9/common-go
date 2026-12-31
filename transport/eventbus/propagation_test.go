@@ -13,7 +13,6 @@ import (
 )
 
 func TestTracePropagationRoundTrip(t *testing.T) {
-	// Cài propagator W3C cho test (giống observability.New làm lúc khởi động).
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
 		propagation.TraceContext{}, propagation.Baggage{},
 	))
@@ -28,14 +27,12 @@ func TestTracePropagationRoundTrip(t *testing.T) {
 	})
 	producerCtx := trace.ContextWithSpanContext(context.Background(), sc)
 
-	// Producer inject vào message.
 	msg := eventbus.Message{Value: []byte("payload")}
 	eventbus.InjectTrace(producerCtx, &msg)
 	if _, ok := msg.Headers["traceparent"]; !ok {
 		t.Fatalf("expected traceparent header injected, got %v", msg.Headers)
 	}
 
-	// Consumer extract từ message (ctx mới, không có span).
 	consumerCtx := eventbus.ExtractTrace(context.Background(), msg)
 	got := trace.SpanContextFromContext(consumerCtx)
 	if !got.IsValid() {
@@ -57,14 +54,12 @@ func TestExtractNoHeaders(t *testing.T) {
 }
 
 func TestInjectCreatesHeaderMap(t *testing.T) {
-	// Không có propagator field nào? vẫn không panic và không nil-map deref.
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 	msg := eventbus.Message{}
 	eventbus.InjectTrace(context.Background(), &msg)
 	if msg.Headers == nil {
 		t.Error("Headers should be initialized after InjectTrace")
 	}
-	// Sắp xếp keys để deterministic (không assert nội dung vì không có span).
 	keys := make([]string, 0, len(msg.Headers))
 	for k := range msg.Headers {
 		keys = append(keys, k)

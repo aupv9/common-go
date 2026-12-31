@@ -9,11 +9,8 @@ import (
 	apperrors "github.com/aupv9/common-go/errors"
 )
 
-// metadataAuthorization là khoá metadata mang token (gRPC lowercase).
 const metadataAuthorization = "authorization"
 
-// UnaryInterceptor xác thực mỗi RPC unary, gắn Principal vào context. skipMethods
-// là FullMethod ("/pkg.Service/Method") được bỏ qua (vd health/reflection).
 func UnaryInterceptor(v Verifier, skipMethods ...string) grpc.UnaryServerInterceptor {
 	skip := toSet(skipMethods)
 	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
@@ -28,7 +25,6 @@ func UnaryInterceptor(v Verifier, skipMethods ...string) grpc.UnaryServerInterce
 	}
 }
 
-// StreamInterceptor như UnaryInterceptor nhưng cho stream.
 func StreamInterceptor(v Verifier, skipMethods ...string) grpc.StreamServerInterceptor {
 	skip := toSet(skipMethods)
 	return func(srv any, ss grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) error {
@@ -43,7 +39,6 @@ func StreamInterceptor(v Verifier, skipMethods ...string) grpc.StreamServerInter
 	}
 }
 
-// authenticate rút token từ metadata, Verify và trả ctx có Principal.
 func authenticate(ctx context.Context, v Verifier) (context.Context, error) {
 	token := tokenFromMD(ctx)
 	p, err := v.Verify(ctx, token)
@@ -64,8 +59,6 @@ func tokenFromMD(ctx context.Context) string {
 	return ""
 }
 
-// CheckScopes trả về lỗi Forbidden nếu principal trong ctx thiếu scope. Dùng
-// trong gRPC handler hoặc interceptor tuỳ biến (HTTP dùng RequireScopes middleware).
 func CheckScopes(ctx context.Context, scopes ...string) error {
 	p, ok := FromContext(ctx)
 	if !ok {
@@ -87,7 +80,6 @@ func toSet(items []string) map[string]struct{} {
 	return m
 }
 
-// wrappedStream thay context của ServerStream (cho stream interceptor).
 type wrappedStream struct {
 	grpc.ServerStream
 	ctx context.Context

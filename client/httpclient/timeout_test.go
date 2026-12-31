@@ -12,7 +12,6 @@ import (
 )
 
 func TestPerAttemptTimeout(t *testing.T) {
-	// Server chậm hơn per-attempt timeout → request lỗi deadline.
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-time.After(500 * time.Millisecond):
@@ -26,7 +25,7 @@ func TestPerAttemptTimeout(t *testing.T) {
 		httpclient.WithNoRetry(),
 		httpclient.WithoutOTel(),
 		httpclient.WithPerAttemptTimeout(50*time.Millisecond),
-		httpclient.WithTimeout(0), // tắt timeout tổng để chỉ kiểm per-attempt
+		httpclient.WithTimeout(0),
 	)
 
 	_, err := cli.Get(srv.URL)
@@ -39,8 +38,6 @@ func TestPerAttemptTimeout(t *testing.T) {
 }
 
 func TestPerAttemptTimeoutSuccessReadsBody(t *testing.T) {
-	// Server trả nhanh → body đọc được trọn vẹn dù có per-attempt timeout
-	// (timeout chỉ huỷ khi đóng body).
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("hello-body"))

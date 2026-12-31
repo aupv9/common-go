@@ -6,18 +6,13 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// RedisLimiter là rate limiter token-bucket phân tán trên Redis: nhiều replica
-// dùng chung quota theo key. Thoả mãn interface middleware.Limiter (structural)
-// nên truyền thẳng vào httpserver middleware.RateLimit{Limiter: ...}.
 type RedisLimiter struct {
 	rdb    redis.UniversalClient
-	rate   float64 // token/giây
-	burst  int     // dung lượng bucket
+	rate   float64
+	burst  int
 	prefix string
 }
 
-// NewRedisLimiter tạo limiter với rate (token/giây) và burst (capacity). prefix
-// gắn trước key trong Redis (mặc định "ratelimit:").
 func NewRedisLimiter(rdb redis.UniversalClient, rate float64, burst int, prefix string) *RedisLimiter {
 	if prefix == "" {
 		prefix = "ratelimit:"
@@ -25,9 +20,6 @@ func NewRedisLimiter(rdb redis.UniversalClient, rate float64, burst int, prefix 
 	return &RedisLimiter{rdb: rdb, rate: rate, burst: burst, prefix: prefix}
 }
 
-// tokenBucketScript: token bucket dùng thời gian của Redis (TIME) để nhất quán
-// xuyên replica. KEYS[1]=bucket. ARGV: rate, capacity, requested. Trả 1 nếu cho
-// phép, 0 nếu vượt.
 var tokenBucketScript = redis.NewScript(`
 local rate = tonumber(ARGV[1])
 local cap = tonumber(ARGV[2])
@@ -59,7 +51,6 @@ redis.call("EXPIRE", KEYS[1], ttl)
 return allowed
 `)
 
-// Allow tiêu thụ 1 token cho key; trả true nếu còn quota.
 func (l *RedisLimiter) Allow(ctx context.Context, key string) (bool, error) {
 	res, err := tokenBucketScript.Run(ctx, l.rdb, []string{l.prefix + key}, l.rate, l.burst, 1).Int64()
 	if err != nil {

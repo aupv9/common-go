@@ -32,9 +32,6 @@ func recs(topics ...string) []outbox.Record {
 	return out
 }
 
-// TestOrderingLockSerializesRelays: mặc định chỉ một relay chạy tại một thời
-// điểm (relay khác nhận 0 message) để message cùng key không ra sai thứ tự khi có
-// nhiều replica; WithConcurrentRelays bỏ khoá này.
 func TestOrderingLockSerializesRelays(t *testing.T) {
 	pool := newTestPool(t)
 	ctx := context.Background()
@@ -122,8 +119,6 @@ func TestQuarantineAndRequeue(t *testing.T) {
 	}
 }
 
-// TestSchemaUpgradesExistingTable: bảng tạo bằng schema cũ được nâng cấp tại chỗ
-// (thêm cột, thay index) mà không mất message đang chờ; chạy lại Schema an toàn.
 func TestSchemaUpgradesExistingTable(t *testing.T) {
 	pool := newEmptyPool(t)
 	ctx := context.Background()
@@ -169,9 +164,6 @@ INSERT INTO outbox_messages (topic, payload) VALUES ('legacy', 'v');`
 	}
 }
 
-// TestOversizedMessageIsQuarantinedEndToEnd (Postgres + Kafka thật): message quá
-// giới hạn kích thước ở giữa hàng đợi bị cách ly, các message trước/sau vẫn tới
-// Kafka — trước đây nó chặn cả outbox mãi mãi.
 func TestOversizedMessageIsQuarantinedEndToEnd(t *testing.T) {
 	brokers := config.SplitList([]string{os.Getenv("TEST_KAFKA_BROKERS")})
 	if len(brokers) == 0 {
@@ -184,7 +176,7 @@ func TestOversizedMessageIsQuarantinedEndToEnd(t *testing.T) {
 
 	saveCommitted(t, pool,
 		outbox.Record{Topic: topic, Key: []byte("before"), Value: []byte("v")},
-		outbox.Record{Topic: topic, Key: []byte("huge"), Value: make([]byte, 2<<20)}, // 2 MiB > giới hạn 1 MiB
+		outbox.Record{Topic: topic, Key: []byte("huge"), Value: make([]byte, 2<<20)},
 		outbox.Record{Topic: topic, Key: []byte("after"), Value: []byte("v")},
 	)
 
@@ -222,7 +214,6 @@ func TestOversizedMessageIsQuarantinedEndToEnd(t *testing.T) {
 	}
 }
 
-// createKafkaTopic tạo topic 1 partition qua controller.
 func createKafkaTopic(t *testing.T, broker, topic string) {
 	t.Helper()
 	conn, err := kafkago.Dial("tcp", broker)

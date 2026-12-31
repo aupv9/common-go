@@ -81,8 +81,6 @@ func TestVerifyEmptyToken(t *testing.T) {
 	}
 }
 
-// TestVerifyClaimRules kiểm luật claim: bắt buộc exp (mặc định), leeway và
-// audience khớp một trong số.
 func TestVerifyClaimRules(t *testing.T) {
 	now := time.Now()
 	tests := []struct {
@@ -162,21 +160,18 @@ func TestHTTPMiddleware(t *testing.T) {
 	})
 	e.GET("/public", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 
-	// Thiếu token → 401.
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/private", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Errorf("no-token status = %d, want 401", rec.Code)
 	}
 
-	// Path bỏ qua → 200 không cần token.
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/public", nil))
 	if rec.Code != http.StatusOK {
 		t.Errorf("public status = %d, want 200", rec.Code)
 	}
 
-	// Token hợp lệ → 200 + subject.
 	tok := makeToken(t, jwt.MapClaims{"sub": "u9", "iss": "iss", "exp": time.Now().Add(time.Hour).Unix()})
 	req := httptest.NewRequest(http.MethodGet, "/private", nil)
 	req.Header.Set("Authorization", "Bearer "+tok)
@@ -194,7 +189,6 @@ func TestRequireScopesMiddleware(t *testing.T) {
 	api := e.Group("/", auth.Middleware(v))
 	api.GET("/write", auth.RequireScopes("orders:write"), func(c *gin.Context) { c.Status(http.StatusOK) })
 
-	// Token chỉ có read → 403.
 	tok := makeToken(t, jwt.MapClaims{"sub": "u", "iss": "iss", "scope": "orders:read", "exp": time.Now().Add(time.Hour).Unix()})
 	req := httptest.NewRequest(http.MethodGet, "/write", nil)
 	req.Header.Set("Authorization", "Bearer "+tok)

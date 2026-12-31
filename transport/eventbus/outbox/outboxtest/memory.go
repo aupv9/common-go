@@ -1,6 +1,3 @@
-// Package outboxtest hỗ trợ test cho outbox: MemoryStore (Store trong bộ nhớ,
-// không cần DB) và RunStoreContract (bộ test hợp đồng mà mọi Store
-// implementation — Postgres hôm nay, DB khác sau này — phải pass).
 package outboxtest
 
 import (
@@ -13,14 +10,11 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus/outbox"
 )
 
-// MemoryStore là outbox.Store (kèm outbox.Purger) trong bộ nhớ: dùng để unit test
-// Relay hoặc code service mà không cần DB, đồng thời là bản tham chiếu của hợp
-// đồng Store. Không bền vững — KHÔNG dùng cho production.
 type MemoryStore struct {
 	mu          sync.Mutex
 	nextID      int64
-	pending     []outbox.Message // theo thứ tự ghi
-	inFlight    map[string]bool  // đang được một ProcessPending giữ (≈ row lock)
+	pending     []outbox.Message
+	inFlight    map[string]bool
 	published   []publishedMessage
 	quarantined []outbox.Message
 }
@@ -35,12 +29,10 @@ var (
 	_ outbox.Purger = (*MemoryStore)(nil)
 )
 
-// NewMemoryStore tạo MemoryStore rỗng.
 func NewMemoryStore() *MemoryStore {
 	return &MemoryStore{inFlight: map[string]bool{}}
 }
 
-// Save ghi record vào kho (tương đương postgres.Save đã commit) và trả ID cấp cho nó.
 func (s *MemoryStore) Save(r outbox.Record) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -50,14 +42,12 @@ func (s *MemoryStore) Save(r outbox.Record) string {
 	return id
 }
 
-// Pending trả số message chưa publish (không tính message đã cách ly).
 func (s *MemoryStore) Pending() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.pending)
 }
 
-// Published trả bản sao các message đã đánh dấu publish, theo thứ tự đánh dấu.
 func (s *MemoryStore) Published() []outbox.Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -68,7 +58,6 @@ func (s *MemoryStore) Published() []outbox.Message {
 	return out
 }
 
-// Quarantined trả bản sao các message đã bị cách ly.
 func (s *MemoryStore) Quarantined() []outbox.Message {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -79,7 +68,6 @@ func (s *MemoryStore) Quarantined() []outbox.Message {
 	return out
 }
 
-// outcome là kết quả xử lý một message trong batch.
 type outcome int
 
 const (
@@ -89,10 +77,6 @@ const (
 	markFailed
 )
 
-// ProcessPending giữ đúng hợp đồng outbox.Store: giành tối đa limit message chưa
-// publish và chưa bị lời gọi khác giữ (≈ SKIP LOCKED), gọi handle theo thứ tự
-// ghi; đánh dấu publish khi handle thành công, cách ly khi handle trả lỗi bọc
-// outbox.ErrQuarantine, tăng Attempts và dừng ở lỗi khác.
 func (s *MemoryStore) ProcessPending(ctx context.Context, limit int, handle outbox.HandleFunc) (int, error) {
 	if limit <= 0 {
 		return 0, nil
@@ -108,7 +92,6 @@ func (s *MemoryStore) ProcessPending(ctx context.Context, limit int, handle outb
 			continue
 		}
 		s.inFlight[m.ID] = true
-		// Giao bản sao: handle (vd Publisher) có thể sửa Headers.
 		batch = append(batch, cloneMessage(m))
 	}
 	s.mu.Unlock()
@@ -154,7 +137,6 @@ func (s *MemoryStore) ProcessPending(ctx context.Context, limit int, handle outb
 	return published, handleErr
 }
 
-// PurgePublished xoá tối đa limit message đã publish trước before (cũ nhất trước).
 func (s *MemoryStore) PurgePublished(_ context.Context, before time.Time, limit int) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -171,7 +153,6 @@ func (s *MemoryStore) PurgePublished(_ context.Context, before time.Time, limit 
 	return purged, nil
 }
 
-// takePending gỡ message id khỏi pending và trả nó (gọi khi giữ mu).
 func (s *MemoryStore) takePending(id string) (outbox.Message, bool) {
 	for i, m := range s.pending {
 		if m.ID == id {
@@ -182,7 +163,6 @@ func (s *MemoryStore) takePending(id string) (outbox.Message, bool) {
 	return outbox.Message{}, false
 }
 
-// incAttempts tăng số lần thất bại của message đang chờ (gọi khi giữ mu).
 func (s *MemoryStore) incAttempts(id string) {
 	for i := range s.pending {
 		if s.pending[i].ID == id {
@@ -196,7 +176,6 @@ func cloneMessage(m outbox.Message) outbox.Message {
 	return outbox.Message{ID: m.ID, Attempts: m.Attempts, Record: cloneRecord(m.Record)}
 }
 
-// cloneRecord sao chép sâu Record để kho không chia sẻ slice/map với caller.
 func cloneRecord(r outbox.Record) outbox.Record {
 	out := outbox.Record{Topic: r.Topic}
 	if r.Key != nil {

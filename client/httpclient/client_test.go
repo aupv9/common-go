@@ -57,7 +57,6 @@ func TestRetryExhausted(t *testing.T) {
 	if resp.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503", resp.StatusCode)
 	}
-	// 1 lần đầu + 2 retry = 3.
 	if got := atomic.LoadInt32(&calls); got != 3 {
 		t.Errorf("calls = %d, want 3", got)
 	}

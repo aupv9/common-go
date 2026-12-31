@@ -10,8 +10,6 @@ import (
 	"time"
 )
 
-// idempotentMethods là tập method an toàn để retry mặc định (không có side
-// effect thay đổi theo số lần gọi).
 var idempotentMethods = map[string]struct{}{
 	http.MethodGet:     {},
 	http.MethodHead:    {},
@@ -21,9 +19,6 @@ var idempotentMethods = map[string]struct{}{
 	http.MethodTrace:   {},
 }
 
-// DefaultRetryPolicy retry khi: lỗi transport (resp nil), hoặc status 429 /
-// 502 / 503 / 504, VÀ method là idempotent. POST/PATCH không retry mặc định để
-// tránh nhân đôi side effect (service tự dùng WithRetryPolicy nếu cần).
 func DefaultRetryPolicy(req *http.Request, resp *http.Response, err error) bool {
 	if _, ok := idempotentMethods[req.Method]; !ok {
 		return false
@@ -32,35 +27,28 @@ func DefaultRetryPolicy(req *http.Request, resp *http.Response, err error) bool 
 		return true
 	}
 	switch resp.StatusCode {
-	case http.StatusTooManyRequests, // 429
-		http.StatusBadGateway,         // 502
-		http.StatusServiceUnavailable, // 503
-		http.StatusGatewayTimeout:     // 504
+	case http.StatusTooManyRequests,
+		http.StatusBadGateway,
+		http.StatusServiceUnavailable,
+		http.StatusGatewayTimeout:
 		return true
 	}
 	return false
 }
 
-// retryTransport bọc một RoundTripper và retry theo policy + exponential backoff.
 type retryTransport struct {
 	base        http.RoundTripper
 	maxRetries  int
 	baseBackoff time.Duration
 	maxBackoff  time.Duration
 	policy      RetryPolicy
-	perAttempt  time.Duration // 0 = không giới hạn từng lần thử
+	perAttempt  time.Duration
 }
 
-// RoundTrip thực hiện request, retry theo policy. Tôn trọng ctx.Done() và header
-// Retry-After (nếu có) khi tính thời gian chờ.
-//
-// Theo hợp đồng http.RoundTripper, KHÔNG được sửa request của caller: ta clone
-// một bản và chỉ thao tác (buffer/replay body) trên bản clone.
 func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
 	outReq := req.Clone(ctx)
 
-	// Buffer body để replay được qua các lần thử (nếu có body và GetBody khả dụng).
 	if outReq.Body != nil && outReq.Body != http.NoBody && outReq.GetBody == nil {
 		body, err := io.ReadAll(outReq.Body)
 		_ = outReq.Body.Close()
@@ -76,7 +64,6 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	var resp *http.Response
 	var err error
 	for attempt := 0; ; attempt++ {
-		// Per-attempt timeout (nếu bật): bao thời gian của riêng lần thử này.
 		attemptReq := outReq
 		var cancel context.CancelFunc
 		if t.perAttempt > 0 {
@@ -88,12 +75,9 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		resp, err = t.base.RoundTrip(attemptReq)
 
 		if attempt >= t.maxRetries || !t.policy(outReq, resp, err) {
-			// Lần trả về cuối: chuyển quyền huỷ timeout sang lúc đóng body để
-			// deadline vẫn bao việc đọc body nhưng được giải phóng khi xong.
 			return finalizeAttempt(resp, err, cancel)
 		}
 
-		// Sẽ retry → giải phóng timeout của lần thử này ngay sau khi drain.
 		drain(resp)
 		if cancel != nil {
 			cancel()
@@ -101,11 +85,9 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 		wait := t.backoff(attempt, resp)
 		if !sleepCtx(ctx, wait) {
-			// context huỷ trong lúc chờ.
 			return resp, ctx.Err()
 		}
 
-		// Chuẩn bị lại body cho lần thử kế.
 		if outReq.GetBody != nil {
 			newBody, gErr := outReq.GetBody()
 			if gErr != nil {
@@ -116,8 +98,6 @@ func (t *retryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 }
 
-// finalizeAttempt trả response cuối cùng, gắn cancel của per-attempt timeout vào
-// việc đóng body (nếu có body) để không huỷ context trước khi caller đọc xong.
 func finalizeAttempt(resp *http.Response, err error, cancel context.CancelFunc) (*http.Response, error) {
 	if cancel == nil {
 		return resp, err
@@ -130,7 +110,6 @@ func finalizeAttempt(resp *http.Response, err error, cancel context.CancelFunc) 
 	return resp, err
 }
 
-// cancelOnClose gọi cancel khi body được đóng.
 type cancelOnClose struct {
 	io.ReadCloser
 	cancel context.CancelFunc
@@ -142,9 +121,6 @@ func (c *cancelOnClose) Close() error {
 	return err
 }
 
-// backoff tính thời gian chờ: ưu tiên Retry-After (server chỉ định, không jitter),
-// nếu không dùng exponential (base * 2^attempt) chặn trên bởi maxBackoff, có
-// "equal jitter" để tránh thundering herd khi nhiều client cùng retry.
 func (t *retryTransport) backoff(attempt int, resp *http.Response) time.Duration {
 	if resp != nil {
 		if d, ok := parseRetryAfter(resp.Header.Get("Retry-After")); ok {
@@ -158,7 +134,6 @@ func (t *retryTransport) backoff(attempt int, resp *http.Response) time.Duration
 	return withJitter(d)
 }
 
-// withJitter trả nửa d cố định + ngẫu nhiên trong [0, d/2] (equal jitter).
 func withJitter(d time.Duration) time.Duration {
 	if d <= 0 {
 		return 0
@@ -167,7 +142,6 @@ func withJitter(d time.Duration) time.Duration {
 	return half + time.Duration(rand.Int64N(int64(half)+1))
 }
 
-// parseRetryAfter đọc header Retry-After dạng số giây (bỏ qua dạng HTTP-date).
 func parseRetryAfter(v string) (time.Duration, bool) {
 	if v == "" {
 		return 0, false
@@ -178,7 +152,6 @@ func parseRetryAfter(v string) (time.Duration, bool) {
 	return 0, false
 }
 
-// drain đọc hết và đóng body để connection được tái dùng từ pool.
 func drain(resp *http.Response) {
 	if resp == nil || resp.Body == nil {
 		return
@@ -187,7 +160,6 @@ func drain(resp *http.Response) {
 	_ = resp.Body.Close()
 }
 
-// sleepCtx chờ d hoặc tới khi ctx huỷ; trả false nếu ctx huỷ trước.
 func sleepCtx(ctx context.Context, d time.Duration) bool {
 	if d <= 0 {
 		return ctx.Err() == nil

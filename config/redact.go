@@ -2,10 +2,6 @@ package config
 
 import "log/slog"
 
-// Các section chứa secret implement slog.LogValuer để khi log (slog.Any) thì
-// trường nhạy cảm (password/secret/DSN) tự bị che, tránh rò ra log.
-
-// LogValue che Password và DSN (DSN nhúng credential).
 func (s DatabaseSection) LogValue() slog.Value {
 	dsn := ""
 	if s.DSN != "" {
@@ -22,7 +18,6 @@ func (s DatabaseSection) LogValue() slog.Value {
 	)
 }
 
-// LogValue che Secret (HMAC) — PublicKeyPEM không phải secret nhưng dài, rút gọn.
 func (s AuthSection) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.String("algorithm", s.Algorithm),
@@ -36,7 +31,6 @@ func (s AuthSection) LogValue() slog.Value {
 	)
 }
 
-// LogValue che mật khẩu SASL.
 func (s EventBusSection) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.Any("brokers", s.Brokers),
@@ -48,7 +42,6 @@ func (s EventBusSection) LogValue() slog.Value {
 	)
 }
 
-// LogValue che Password.
 func (s CacheSection) LogValue() slog.Value {
 	return slog.GroupValue(
 		slog.Any("addrs", s.Addrs),
@@ -63,7 +56,6 @@ func (s CacheSection) LogValue() slog.Value {
 	)
 }
 
-// maskIf trả "***" nếu có giá trị, rỗng nếu không (để phân biệt set/unset).
 func maskIf(v string) string {
 	if v == "" {
 		return ""

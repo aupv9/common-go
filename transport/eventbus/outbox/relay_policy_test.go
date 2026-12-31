@@ -14,7 +14,6 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus/outbox/outboxtest"
 )
 
-// stickyPublisher luôn trả errs[topic] (nếu có) cho topic đó.
 type stickyPublisher struct {
 	mu   sync.Mutex
 	errs map[string]error
@@ -39,8 +38,6 @@ func saveTopics(s *outboxtest.MemoryStore, topics ...string) {
 	}
 }
 
-// TestRelayQuarantinesPermanentErrors: lỗi bọc eventbus.ErrPermanent (vd message
-// quá lớn) → cách ly ngay và publish tiếp phần sau, không chặn cả hàng đợi.
 func TestRelayQuarantinesPermanentErrors(t *testing.T) {
 	store := outboxtest.NewMemoryStore()
 	saveTopics(store, "t1", "too-big", "t3")
@@ -58,8 +55,6 @@ func TestRelayQuarantinesPermanentErrors(t *testing.T) {
 	}
 }
 
-// TestRelayTransientErrorsKeepOrder: lỗi tạm thời (broker sập) không cách ly mà
-// dừng batch, giữ thứ tự; message được đếm số lần thử.
 func TestRelayTransientErrorsKeepOrder(t *testing.T) {
 	store := outboxtest.NewMemoryStore()
 	saveTopics(store, "t1", "t2")
@@ -87,7 +82,6 @@ func TestRelayMaxAttemptsQuarantinesTransientFailures(t *testing.T) {
 			t.Fatalf("attempt %d should fail", i+1)
 		}
 	}
-	// Lần thứ 3 chạm ngưỡng → cách ly và publish tiếp "next".
 	if n, err := relay.RelayOnce(context.Background()); n != 1 || err != nil {
 		t.Fatalf("third RelayOnce = %d, %v; want 1, nil", n, err)
 	}
@@ -97,8 +91,6 @@ func TestRelayMaxAttemptsQuarantinesTransientFailures(t *testing.T) {
 	}
 }
 
-// TestRelayDrainsBacklogWithoutWaiting: lượt đầy batch → chạy lượt tiếp ngay,
-// backlog 35 message (batch 10) xả hết trong một chu kỳ thay vì 4 chu kỳ.
 func TestRelayDrainsBacklogWithoutWaiting(t *testing.T) {
 	store := outboxtest.NewMemoryStore()
 	for i := 0; i < 35; i++ {
@@ -111,7 +103,6 @@ func TestRelayDrainsBacklogWithoutWaiting(t *testing.T) {
 	defer cancel()
 	go relay.Run(ctx)
 
-	// Một chu kỳ (~300ms) là đủ; nếu mỗi chu kỳ chỉ một batch thì cần ~1.2s.
 	deadline := time.Now().Add(900 * time.Millisecond)
 	for store.Pending() > 0 {
 		if time.Now().After(deadline) {
@@ -127,7 +118,6 @@ func TestRelayPurge(t *testing.T) {
 	pub := &stickyPublisher{}
 	ctx := context.Background()
 
-	// Mặc định giữ 7 ngày → message vừa publish không bị xoá.
 	relay := outbox.NewRelay(store, pub, discardLog())
 	if _, err := relay.RelayOnce(ctx); err != nil {
 		t.Fatal(err)

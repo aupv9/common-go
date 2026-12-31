@@ -15,13 +15,11 @@ import (
 	"github.com/aupv9/common-go/transport/eventbus"
 )
 
-// fetchResult là một kết quả FetchMessage được lập trình sẵn.
 type fetchResult struct {
 	msg kafkago.Message
 	err error
 }
 
-// fakeReader trả lần lượt script; hết script thì chặn tới khi ctx huỷ/Close.
 type fakeReader struct {
 	mu        sync.Mutex
 	script    []fetchResult
@@ -71,7 +69,6 @@ func (f *fakeReader) commits() []int64 {
 	return append([]int64(nil), f.committed...)
 }
 
-// eventLog ghi thứ tự sự kiện (handler/publish) an toàn goroutine.
 type eventLog struct {
 	mu     sync.Mutex
 	events []string
@@ -89,7 +86,6 @@ func (l *eventLog) list() []string {
 	return append([]string(nil), l.events...)
 }
 
-// syncPublisher là Publisher an toàn goroutine; failFirst lần publish đầu trả lỗi.
 type syncPublisher struct {
 	mu        sync.Mutex
 	failFirst int
@@ -115,8 +111,6 @@ func msgAt(offset int64, key string) fetchResult {
 	return fetchResult{msg: kafkago.Message{Offset: offset, Key: []byte(key), Value: []byte("v")}}
 }
 
-// newTestSubscriber tạo Subscriber dùng reader giả và publisher cho trước, với
-// backoff ngắn để test nhanh.
 func newTestSubscriber(cfg Config, r *fakeReader, pub eventbus.Publisher) *Subscriber {
 	s := NewSubscriber(Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	s.cfg = cfg
@@ -150,8 +144,6 @@ func equalInts(a, b []int64) bool {
 	return true
 }
 
-// TestConsumeSurvivesFetchErrors: lỗi fetch không làm dừng consumer (trước đây
-// goroutine return và consumer chết im lặng).
 func TestConsumeSurvivesFetchErrors(t *testing.T) {
 	r := newFakeReader(
 		fetchResult{err: errors.New("group coordinator not available")},
@@ -176,8 +168,6 @@ func TestConsumeSurvivesFetchErrors(t *testing.T) {
 	_ = s.Close()
 }
 
-// TestHandlerPanicRoutesToDLQ: handler panic không làm sập process; message đi
-// đường retry → DLQ rồi được commit, message sau vẫn được xử lý.
 func TestHandlerPanicRoutesToDLQ(t *testing.T) {
 	r := newFakeReader(msgAt(1, "boom"), msgAt(2, "ok"))
 	events := &eventLog{}
@@ -203,9 +193,6 @@ func TestHandlerPanicRoutesToDLQ(t *testing.T) {
 	_ = s.Close()
 }
 
-// TestRouteFailureBlocksInsteadOfSkipping: đẩy DLQ lỗi → thử lại tới khi được,
-// KHÔNG đọc tiếp message sau (trước đây message sau được commit và message lỗi
-// bị mất).
 func TestRouteFailureBlocksInsteadOfSkipping(t *testing.T) {
 	r := newFakeReader(msgAt(1, "bad"), msgAt(2, "good"))
 	events := &eventLog{}
@@ -237,11 +224,9 @@ func TestRouteFailureBlocksInsteadOfSkipping(t *testing.T) {
 	_ = s.Close()
 }
 
-// TestRouteFailureOnShutdownDoesNotCommit: đang chờ đẩy DLQ mà shutdown thì không
-// commit — message được giao lại sau khi restart.
 func TestRouteFailureOnShutdownDoesNotCommit(t *testing.T) {
 	r := newFakeReader(msgAt(1, "bad"))
-	pub := &syncPublisher{failFirst: -1, log: &eventLog{}} // luôn lỗi
+	pub := &syncPublisher{failFirst: -1, log: &eventLog{}}
 	s := newTestSubscriber(Config{DLQEnabled: true}, r, pub)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -308,7 +293,6 @@ func TestCheckerBrokerReachability(t *testing.T) {
 		t.Error("no brokers configured should be unhealthy")
 	}
 
-	// Broker tới được nhưng consumer đang lỗi liên tiếp → vẫn DOWN.
 	sub := NewSubscriber(Config{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	st := &readerState{topic: "orders", group: "g"}
 	for i := 0; i < defaultUnhealthyAfter; i++ {
